@@ -8,6 +8,9 @@ uv run mypy
 uv run pytest -n 4
 ```
 
+CI runs the same checks on Linux and macOS, installs the wheel without extras, and looks for known
+vulnerabilities in the locked dependencies.
+
 - Read [Architecture](docs/architecture.md) first. Dependencies point inwards, and a test enforces it.
 - Tests use temporary folders and never the real `~/.devbrain`. Build credential-shaped test data
   at run time, so that no scanner finds it in the source.

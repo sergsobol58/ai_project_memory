@@ -20,7 +20,8 @@ Facts below were checked on 2026-12-30 on macOS 26 (Intel x86_64), Python 3.12.1
 | 14 | Backups are SQLite files; exports are JSON or Markdown | A backup keeps history and is exact; an export is readable and moves between projects | One format for both |
 | 15 | An import is untrusted by default | A file cannot vouch for its own content | Keeping its verified flags |
 | 16 | `devbrain eval` ships in the package | Anyone can repeat the measurements after installing | Scripts in the repository |
-| 17 | Synchronous core | SQLite calls are short and local; async would add no concurrency | `aiosqlite` |
+| 17 | CI actions are pinned to commits, and nothing is published from CI | A moved tag cannot change what runs | Version tags |
+| 18 | Synchronous core | SQLite calls are short and local; async would add no concurrency | `aiosqlite` |
 
 ## Platform findings
 

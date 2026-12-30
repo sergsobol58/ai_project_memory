@@ -46,6 +46,6 @@ Done by the author of the code, not by an independent party. It covered the poin
   would have been shown to every new session.
 - `pillow` 13.0.0 has a known flaw, GHSA-rr9w-vmjp-9cg9, with no fixed release yet. It is in
   `ImageMath`; `pillow` is installed only with the `embeddings` extra, and DevBrain never opens
-  images.
+  images. CI ignores this one advisory.
 
 Report a vulnerability privately through the *Security* tab of the repository, not in an issue.

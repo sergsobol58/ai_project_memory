@@ -51,7 +51,7 @@
 - [x] Backup and restore, export and import, `reindex`, `stats`, `doctor`, `--verbose`
 - [x] MCP resources and prompts
 - [x] Security review and hardening
-- [ ] CI: checks, tests on Linux and macOS, wheel, dependency audit (written, not enabled yet)
+- [ ] CI: written; first run on GitHub is still to be checked
 - [x] Guides, examples, CLI reference, release checklist
 - [ ] Retention policies
 - [ ] A license and a first release: the owner decides

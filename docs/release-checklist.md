@@ -2,7 +2,7 @@
 
 Publishing needs the owner's decision each time; nothing in CI publishes.
 
-- [ ] All checks pass on the commit to be released
+- [ ] CI is green on the commit to be released
 - [ ] `devbrain eval --scale 10000` shows no regression against [Evaluation](evaluation.md)
 - [ ] New migrations: a database of the previous release opens, and its backup restores
 - [ ] `docs/cli.md` is regenerated; README commands were run as written
