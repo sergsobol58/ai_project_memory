@@ -40,6 +40,7 @@ _COLUMNS = (
     "last_validated_at",
     "branch",
     "expires_at",
+    "stale_reason",
 )
 _JSON_COLUMNS = frozenset({"tags", "related_files", "related_symbols", "details"})
 
@@ -72,6 +73,15 @@ class SqliteMemoryRepository:
                 (memory_id, self._project_id),
             ).fetchone()
         return row_to_memory(row) if row else None
+
+    def ids_starting_with(self, start: str, limit: int) -> Sequence[str]:
+        with self._database.read() as db:
+            rows = db.execute(
+                "SELECT id FROM memories WHERE project_id = ? AND substr(id, 1, length(?)) = ? "
+                "ORDER BY id LIMIT ?",
+                (self._project_id, start, start, limit),
+            ).fetchall()
+        return [row["id"] for row in rows]
 
     def save(self, memory: Memory, change: str) -> None:
         self._check_project(memory)
@@ -281,7 +291,10 @@ def _to_row(memory: Memory) -> dict[str, Any]:
 def row_to_memory(row: Mapping[str, Any] | sqlite3.Row) -> Memory:
     validated = row["last_validated_at"]
     # Snapshots from before these columns do not have them.
-    later = {name: row[name] if name in row.keys() else None for name in ("branch", "expires_at")}  # noqa: SIM118
+    later = {
+        name: row[name] if name in row.keys() else None  # noqa: SIM118
+        for name in ("branch", "expires_at", "stale_reason")
+    }
     return Memory(
         id=row["id"],
         project_id=row["project_id"],
@@ -305,4 +318,5 @@ def row_to_memory(row: Mapping[str, Any] | sqlite3.Row) -> Memory:
         last_validated_at=datetime.fromisoformat(validated) if validated else None,
         branch=later["branch"] or "",
         expires_at=datetime.fromisoformat(later["expires_at"]) if later["expires_at"] else None,
+        stale_reason=later["stale_reason"] or "",
     )

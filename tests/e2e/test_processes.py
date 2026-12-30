@@ -263,3 +263,24 @@ def test_review_in_a_terminal(project: Path) -> None:
     assert [item["id"] for item in json.loads(cli(project, "--json", "review"))] == [
         listed[2]["id"]
     ]
+
+
+def test_commands_accept_shortened_ids(project: Path) -> None:
+    def remember(text: str) -> str:
+        return str(json.loads(cli(project, "--json", "remember", text))["id"])
+
+    (project / "a.py").write_text("x")
+    first, second = remember("Use Redis for sessions"), remember("Colours follow the theme")
+    third = json.loads(cli(project, "--json", "remember", "Limits", "--file", "a.py"))["id"]
+    (project / "a.py").unlink()
+    assert "file is gone: a.py" in cli(project, "stale", "--check")
+    assert "file is gone: a.py" in cli(project, "show", third[:8])
+    assert f"Verified {third}" in cli(project, "verify", third[:8])
+    assert "Nothing found" in cli(project, "stale")
+    cli(project, "update", first[:8], "--tag", "cache", "--yes")
+    assert "Saved" in cli(project, "link", first[:8], "related_to", second[:8])
+    assert first in cli(project, "supersede", first[:8], second[:8], "--yes")
+    assert "full ID" in cli(project, "delete", second[:8], "--permanent", "--yes", code=1)
+    assert second in cli(project, "delete", second[:8], "--yes")
+    assert third in cli(project, "archive", third[:8], "--yes")
+    assert "no memory" in cli(project, "show", "ffffffff-none", code=4)

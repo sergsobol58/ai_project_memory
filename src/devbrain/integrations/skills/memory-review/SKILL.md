@@ -7,7 +7,8 @@ description: Review the shared DevBrain project memory for contradictions, dupli
 # Memory review
 
 1. Call `review_memories` from the `devbrain` server.
-2. Check each finding against the current code where that is possible.
+2. Check each finding against the current code where that is possible. `stale_reason` says what
+   changed.
 3. Present the findings in this order: conflicts, stale, duplicates, candidates. For each, give
    the IDs, your evidence and one suggested action.
 4. Changing verified knowledge is the user's decision. Give the exact command to run, for example

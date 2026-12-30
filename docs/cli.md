@@ -56,7 +56,7 @@ $ devbrain [OPTIONS] COMMAND [ARGS]...
 * `supersede`: Replace a memory by a newer one.
 * `merge`: Add what a duplicate knows to another...
 * `link`: Record a relationship between two memories.
-* `stale`: List possibly outdated memories.
+* `stale`: List possibly outdated memories and why...
 * `extract`: Find knowledge in documents and commits.
 * `integrations`: Connect coding agents to this project.
 
@@ -477,7 +477,7 @@ $ devbrain show [OPTIONS] {memory_id}
 
 **Arguments**:
 
-* `memory_id <str>`: [required]
+* `memory_id <str>`: An ID, or its first characters: at least 4, and only one may fit.  [required]
 
 **Options**:
 
@@ -496,7 +496,7 @@ $ devbrain update [OPTIONS] {memory_id}
 
 **Arguments**:
 
-* `memory_id <str>`: [required]
+* `memory_id <str>`: An ID, or its first characters: at least 4, and only one may fit.  [required]
 
 **Options**:
 
@@ -522,7 +522,7 @@ $ devbrain verify [OPTIONS] {memory_id}
 
 **Arguments**:
 
-* `memory_id <str>`: [required]
+* `memory_id <str>`: An ID, or its first characters: at least 4, and only one may fit.  [required]
 
 **Options**:
 
@@ -540,7 +540,7 @@ $ devbrain archive [OPTIONS] {memory_id}
 
 **Arguments**:
 
-* `memory_id <str>`: [required]
+* `memory_id <str>`: An ID, or its first characters: at least 4, and only one may fit.  [required]
 
 **Options**:
 
@@ -559,7 +559,7 @@ $ devbrain delete [OPTIONS] {memory_id}
 
 **Arguments**:
 
-* `memory_id <str>`: [required]
+* `memory_id <str>`: An ID, or its first characters: at least 4, and only one may fit.  [required]
 
 **Options**:
 
@@ -607,8 +607,8 @@ $ devbrain supersede [OPTIONS] {old_id} {new_id}
 
 **Arguments**:
 
-* `old_id <str>`: [required]
-* `new_id <str>`: [required]
+* `old_id <str>`: An ID, or its first characters: at least 4, and only one may fit.  [required]
+* `new_id <str>`: An ID, or its first characters: at least 4, and only one may fit.  [required]
 
 **Options**:
 
@@ -627,8 +627,8 @@ $ devbrain merge [OPTIONS] {kept_id} {duplicate_id}
 
 **Arguments**:
 
-* `kept_id <str>`: [required]
-* `duplicate_id <str>`: [required]
+* `kept_id <str>`: An ID, or its first characters: at least 4, and only one may fit.  [required]
+* `duplicate_id <str>`: An ID, or its first characters: at least 4, and only one may fit.  [required]
 
 **Options**:
 
@@ -647,9 +647,9 @@ $ devbrain link [OPTIONS] {source_id} {relationship} {target_id}
 
 **Arguments**:
 
-* `source_id <str>`: [required]
+* `source_id <str>`: An ID, or its first characters: at least 4, and only one may fit.  [required]
 * `relationship <related_to|depends_on|contradicts|supersedes|explains|caused_by|resolved_by|applies_to|derived_from>`: [required]
-* `target_id <str>`: [required]
+* `target_id <str>`: An ID, or its first characters: at least 4, and only one may fit.  [required]
 
 **Options**:
 
@@ -657,7 +657,7 @@ $ devbrain link [OPTIONS] {source_id} {relationship} {target_id}
 
 ## `devbrain stale`
 
-List possibly outdated memories.
+List possibly outdated memories and why they are.
 
 **Usage**:
 

@@ -24,6 +24,8 @@ With `devbrain serve --advanced`:
 
 - Saving reports possible duplicates and conflicts in the same answer.
 - A result with `related_to` did not match the query itself; it is linked to the result named there.
+- A stale memory carries `stale_reason`, for example `file is gone: Session.swift`.
+- Tools need full IDs. Only the command line accepts shortened ones.
 - `save_memory` takes `expires_in_days` for facts that are true for a limited time.
 - Agent-generated knowledge becomes a `candidate`. It is retrievable and labelled unverified.
 - Archived, deleted and superseded memories are left out unless asked for by status.

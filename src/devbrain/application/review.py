@@ -87,7 +87,8 @@ class ReviewService:
             other, reason = pair.second, pair.reason
             self.relate(memory.id, other.id, RelationType.CONTRADICTS)
             if memory.verified and not other.verified and other.status is MemoryStatus.ACTIVE:
-                other = self._memories.mark_stale(other.id)
+                why = f'contradicts verified "{memory.title}": {reason}'
+                other = self._memories.mark_stale(other.id, why)
                 reason += "; now marked stale"
             conflicts.append(Pair(memory, other, reason))
         return Findings(findings.duplicates, conflicts)
@@ -214,9 +215,10 @@ class ReviewService:
             if not changes:
                 continue
             mark = any(marks for _, marks in changes)
+            reason = "; ".join(reason for reason, _ in changes)
             if mark:
-                memory = self._memories.mark_stale(memory_id)
-            results.append(Outdated(memory, "; ".join(reason for reason, _ in changes), mark))
+                memory = self._memories.mark_stale(memory_id, reason)
+            results.append(Outdated(memory, reason, mark))
         return results + self._expire()
 
     def _file_change(self, memory: Memory, hashes: Mapping[str, str]) -> tuple[str, bool] | None:
@@ -252,10 +254,12 @@ class ReviewService:
         where = MemoryFilter(statuses=statuses, expired_at=self._clock.now())
         results = []
         for memory in self._memories.matching(where):
-            active = memory.status is MemoryStatus.ACTIVE
-            change = self._memories.mark_stale if active else self._memories.archive
             reason = f"expired on {memory.expires_at:%Y-%m-%d}"
-            results.append(Outdated(change(memory.id), reason, True))
+            if memory.status is MemoryStatus.ACTIVE:
+                changed = self._memories.mark_stale(memory.id, reason)
+            else:
+                changed = self._memories.archive(memory.id)
+            results.append(Outdated(changed, reason, True))
         return results
 
     def _scan(self, kind: str) -> list[Pair]:

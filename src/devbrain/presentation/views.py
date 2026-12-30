@@ -34,6 +34,7 @@ def memory_view(memory: Memory) -> dict[str, Any]:
         "details": dict(memory.details),
         "branch": memory.branch,
         "expires_at": memory.expires_at and memory.expires_at.isoformat(),
+        "stale_reason": memory.stale_reason,
         "last_validated_at": memory.last_validated_at and memory.last_validated_at.isoformat(),
     }
     return view | {key: value for key, value in optional.items() if value}
@@ -51,6 +52,8 @@ def memory_preview(memory: Memory) -> dict[str, Any]:
         "verified": memory.verified,
         "source_type": memory.source_type.value,
     }
+    if memory.stale_reason:
+        preview["stale_reason"] = memory.stale_reason
     if memory.source_reference:
         preview["source_reference"] = memory.source_reference
     return preview
@@ -92,6 +95,8 @@ def memory_text(memory: Memory) -> str:
         f"  {memory.type} | {memory.status} | {trust} | {memory.source_type} | v{memory.version}",
         f"  {_indented(memory.content)}",
     ]
+    if memory.stale_reason:
+        lines.append(f"  Possibly outdated: {_indented(memory.stale_reason)}")
     if memory.reason:
         lines.append(f"  Reason: {_indented(memory.reason)}")
     for key, value in memory.details.items():

@@ -63,6 +63,9 @@ app.command("import")(import_command)
 app.command("eval")(eval_command)
 
 _TITLE_LENGTH = 80
+MemoryId = Annotated[
+    str, typer.Argument(help="An ID, or its first characters: at least 4, and only one may fit.")
+]
 Expires = Annotated[
     datetime | None,
     typer.Option(formats=["%Y-%m-%d"], help="From this day on the memory needs a new check."),
@@ -286,12 +289,13 @@ def list_command(
 @app.command()
 def show(
     ctx: typer.Context,
-    memory_id: str,
+    memory_id: MemoryId,
     history: Annotated[bool, typer.Option(help="Include earlier versions.")] = False,
 ) -> None:
     """Show one memory in full."""
     state: State = ctx.obj
     memories = state.open().memories
+    memory_id = memories.resolve(memory_id)
     memory = memories.get(memory_id)
     data, text = memory_view(memory), memory_text(memory)
     if history:
@@ -316,7 +320,7 @@ def show(
 @app.command()
 def update(
     ctx: typer.Context,
-    memory_id: str,
+    memory_id: MemoryId,
     title: Annotated[str | None, typer.Option()] = None,
     content: Annotated[str | None, typer.Option()] = None,
     reason: Annotated[str | None, typer.Option()] = None,
@@ -340,6 +344,7 @@ def update(
         "expires_at": expires and expires.astimezone(UTC),
     }
     changes = {key: value for key, value in options.items() if value is not None}
+    memory_id = memories.resolve(memory_id)
     current = memories.get(memory_id)
     if current.verified and changes:
         state.confirm("This memory is verified. Change it?", yes)
@@ -350,22 +355,25 @@ def update(
 
 
 @app.command()
-def verify(ctx: typer.Context, memory_id: str) -> None:
+def verify(ctx: typer.Context, memory_id: MemoryId) -> None:
     """Confirm that a memory is correct and current."""
     state: State = ctx.obj
     workspace = state.open()
-    memory = workspace.memories.verify(memory_id)
+    memory = workspace.memories.verify(workspace.memories.resolve(memory_id))
     _warn_findings(workspace.review.after_change(memory))
     state.emit(memory_view(memory), f"Verified {memory.id}")
 
 
 @app.command()
 def archive(
-    ctx: typer.Context, memory_id: str, yes: Annotated[bool, typer.Option("--yes", "-y")] = False
+    ctx: typer.Context,
+    memory_id: MemoryId,
+    yes: Annotated[bool, typer.Option("--yes", "-y")] = False,
 ) -> None:
     """Take a memory out of normal retrieval."""
     state: State = ctx.obj
     memories = state.open().memories
+    memory_id = memories.resolve(memory_id)
     if memories.get(memory_id).verified:
         state.confirm("This memory is verified. Archive it?", yes)
     memory = memories.archive(memory_id, confirmed=True)
@@ -375,14 +383,17 @@ def archive(
 @app.command()
 def delete(
     ctx: typer.Context,
-    memory_id: str,
+    memory_id: MemoryId,
     permanent: Annotated[bool, typer.Option(help="Erase it with its history.")] = False,
     yes: Annotated[bool, typer.Option("--yes", "-y")] = False,
 ) -> None:
     """Delete a memory. History is kept unless --permanent is given."""
     state: State = ctx.obj
     memories = state.open().memories
-    memory = memories.get(memory_id)
+    full_id = memories.resolve(memory_id)
+    if permanent and yes and memory_id != full_id:
+        raise ValidationError("to erase without a question, give the full ID")
+    memory_id, memory = full_id, memories.get(full_id)
     if permanent:
         state.confirm(f'Erase "{memory.title}" permanently?', yes)
         memories.purge(memory_id, confirmed=True)
@@ -410,13 +421,14 @@ def duplicates(ctx: typer.Context) -> None:
 @app.command()
 def supersede(
     ctx: typer.Context,
-    old_id: str,
-    new_id: str,
+    old_id: MemoryId,
+    new_id: MemoryId,
     yes: Annotated[bool, typer.Option("--yes", "-y")] = False,
 ) -> None:
     """Replace a memory by a newer one. Both are kept."""
     state: State = ctx.obj
     workspace = state.open()
+    old_id, new_id = map(workspace.memories.resolve, (old_id, new_id))
     old, new = workspace.memories.get(old_id), workspace.memories.get(new_id)
     state.confirm(f'Replace "{old.title}" by "{new.title}"?', yes)
     workspace.review.supersede(old_id, new_id, confirmed=True)
@@ -426,13 +438,14 @@ def supersede(
 @app.command()
 def merge(
     ctx: typer.Context,
-    kept_id: str,
-    duplicate_id: str,
+    kept_id: MemoryId,
+    duplicate_id: MemoryId,
     yes: Annotated[bool, typer.Option("--yes", "-y")] = False,
 ) -> None:
     """Add what a duplicate knows to another memory, and mark the duplicate as superseded."""
     state: State = ctx.obj
     workspace = state.open()
+    kept_id, duplicate_id = map(workspace.memories.resolve, (kept_id, duplicate_id))
     kept, duplicate = workspace.memories.get(kept_id), workspace.memories.get(duplicate_id)
     state.confirm(f'Merge "{duplicate.title}" into "{kept.title}"?', yes)
     merged = workspace.review.merge(kept_id, duplicate_id, confirmed=True)
@@ -440,12 +453,16 @@ def merge(
 
 
 @app.command()
-def link(ctx: typer.Context, source_id: str, relationship: RelationType, target_id: str) -> None:
+def link(
+    ctx: typer.Context, source_id: MemoryId, relationship: RelationType, target_id: MemoryId
+) -> None:
     """Record a relationship between two memories."""
     state: State = ctx.obj
     if relationship is RelationType.SUPERSEDES:
         raise ValidationError("use `devbrain supersede` for that")
-    state.open().review.relate(source_id, target_id, relationship)
+    workspace = state.open()
+    source_id, target_id = map(workspace.memories.resolve, (source_id, target_id))
+    workspace.review.relate(source_id, target_id, relationship)
     state.emit({"saved": True}, "Saved")
 
 
@@ -456,7 +473,7 @@ def stale(
         bool, typer.Option(help="First check related files, dependency versions and expiry dates.")
     ] = False,
 ) -> None:
-    """List possibly outdated memories."""
+    """List possibly outdated memories and why they are."""
     state: State = ctx.obj
     workspace = state.open()
     if check:
@@ -464,7 +481,11 @@ def stale(
             action = "marked stale" if item.marked else "worth a look"
             typer.echo(f"{item.memory.id} {action}: {item.reason}", err=True)
     where = MemoryFilter(statuses=(MemoryStatus.STALE,))
-    state.table([memory_preview(m) for m in workspace.memories.find(where, 100)])
+    found = workspace.memories.find(where, 100)
+    lines = [
+        f"{m.id}  {_title_from(m.title)}\n  {m.stale_reason or 'no reason kept'}" for m in found
+    ]
+    state.emit([memory_preview(m) for m in found], "\n".join(lines) or "Nothing found.")
 
 
 @app.command()

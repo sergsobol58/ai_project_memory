@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -11,11 +12,11 @@ import pytest
 from devbrain.application.memories import NewMemory
 from devbrain.application.ports import MemoryFilter
 from devbrain.bootstrap import Application, Workspace
-from devbrain.domain.errors import ConfirmationRequiredError, ValidationError
+from devbrain.domain.errors import ConfirmationRequiredError, NotFoundError, ValidationError
 from devbrain.domain.memory import Memory, MemoryStatus, MemoryType, RelationType, SourceType
 from devbrain.infrastructure.sqlite.database import Database, load_migrations
 from devbrain.infrastructure.sqlite.memories import SqliteMemoryRepository
-from devbrain.presentation.views import hit_view
+from devbrain.presentation.views import hit_view, memory_preview, memory_text
 
 Git = Callable[..., None]
 DAY = timedelta(days=1)
@@ -148,6 +149,64 @@ def test_expired_knowledge_needs_a_new_check(
     assert (renewed.status, renewed.expires_at) == (ACTIVE, None)
     with pytest.raises(ValidationError, match="future"):
         save(workspace, "Late", expires_at=datetime.now(UTC) - DAY)
+
+
+def test_the_reason_stays_until_somebody_confirms(workspace: Workspace) -> None:
+    file = workspace.project.root / "a.py"
+    file.write_text("x")
+    memory = save(workspace, "Limits are in a.py", related_files=["a.py"])
+    file.unlink()
+    workspace.review.check()
+    marked = workspace.memories.get(memory.id)
+    assert (marked.status, marked.stale_reason) == (STALE, "file is gone: a.py")
+    assert "possibly outdated: file is gone: a.py" in workspace.context.build("limits").markdown
+    assert "Possibly outdated: file is gone: a.py" in memory_text(marked)
+    assert memory_preview(marked)["stale_reason"] == "file is gone: a.py"
+    changes = {"content": "Limits are in b.py"}
+    edited = workspace.memories.update(memory.id, changes, marked.version, confirmed=True).memory
+    assert edited.stale_reason
+    assert workspace.memories.verify(memory.id).stale_reason == ""
+    assert workspace.memories.history(memory.id)[1].memory.stale_reason == "file is gone: a.py"
+
+
+def test_the_reason_names_the_contradiction(workspace: Workspace) -> None:
+    read = save(workspace, "Use Realm for storage", source=SourceType.SOURCE_DERIVED)
+    save(workspace, "Avoid Realm")
+    reason = workspace.memories.get(read.id).stale_reason
+    assert reason == 'contradicts verified "Avoid Realm": opposite statements about realm'
+    archived = workspace.memories.archive(read.id)
+    assert archived.stale_reason == ""
+
+
+def test_the_reason_moves_with_an_export(make_workspace: Callable[[str], Workspace]) -> None:
+    source = make_workspace("source")
+    memory = save(source, "Known")
+    source.memories.mark_stale(memory.id, "file is gone: a.py")
+    data = json.loads(json.dumps(source.transfer.export_data()))
+    assert "file is gone: a.py" in source.transfer.export_markdown()
+    for name, trusted, expected in (("own", True, "file is gone: a.py"), ("other", False, "")):
+        target = make_workspace(name)
+        target.transfer.import_data(data, trusted=trusted)
+        assert target.memories.get(memory.id).stale_reason == expected
+
+
+# Shortened IDs
+
+
+def test_shortened_ids(workspace: Workspace) -> None:
+    one, two = "abcd1111-0000", "abcd2222-0000"
+    for memory_id in (one, two):
+        memory = replace(save(workspace, f"Text {memory_id}"), id=memory_id, title=memory_id)
+        workspace.memories.adopt(replace(memory, content=memory_id), trusted=True)
+    resolve = workspace.memories.resolve
+    assert (resolve(one), resolve("abcd1"), resolve("ABCD2")) == (one, one, two)
+    with pytest.raises(ValidationError, match=f"several memories: {one}, {two}"):
+        resolve("abcd")
+    with pytest.raises(ValidationError, match="at least 4"):
+        resolve("abc")
+    for unknown in ("abce", "%%%%", "____"):
+        with pytest.raises(NotFoundError):
+            resolve(unknown)
 
 
 # Merging
@@ -307,9 +366,10 @@ def test_a_repository_cannot_set_retention(application: Application, workspace: 
 # Older databases
 
 
-def test_data_from_before_these_columns_stays_readable(tmp_path: Path) -> None:
+@pytest.mark.parametrize("version", [4, 5])
+def test_data_from_before_these_columns_stays_readable(tmp_path: Path, version: int) -> None:
     path = tmp_path / "memory.db"
-    old = Database(path, load_migrations()[:4])
+    old = Database(path, load_migrations()[:version])
     now = datetime.now(UTC).isoformat()
     row = {
         **dict.fromkeys(("reason", "scope", "source_reference"), ""),
@@ -328,5 +388,5 @@ def test_data_from_before_these_columns_stays_readable(tmp_path: Path) -> None:
     repository = SqliteMemoryRepository(Database(path, load_migrations()), "p")
     memory = repository.get("a")
     assert memory is not None
-    assert (memory.branch, memory.expires_at) == ("", None)
+    assert (memory.branch, memory.expires_at, memory.stale_reason) == ("", None, "")
     assert repository.history("a")[0].memory == memory

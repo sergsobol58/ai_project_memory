@@ -126,6 +126,8 @@ class Memory:
     branch: str = ""
     """Where it was saved; empty outside Git."""
     expires_at: datetime | None = None
+    stale_reason: str = ""
+    """Why it may be outdated; empty unless it is stale."""
 
     def __post_init__(self) -> None:
         if not self.title.strip():
@@ -134,7 +136,7 @@ class Memory:
             raise ValidationError(f"title is longer than {MAX_TITLE} characters")
         if not self.content.strip():
             raise ValidationError("content must not be empty")
-        for name in ("content", "reason", "scope", "source_reference", "branch"):
+        for name in ("content", "reason", "scope", "source_reference", "branch", "stale_reason"):
             if len(getattr(self, name)) > MAX_TEXT:
                 raise ValidationError(f"{name} is longer than {MAX_TEXT} characters")
         for name in ("tags", "related_files", "related_symbols"):
@@ -173,16 +175,25 @@ class Memory:
             self,
             status=MemoryStatus.ACTIVE,
             expires_at=None if expired else self.expires_at,
+            stale_reason="",
             verified=True,
             last_validated_at=now,
             updated_at=now,
             version=self.version + 1,
         )
 
-    def move_to(self, status: MemoryStatus, now: datetime, *, confirmed: bool) -> "Memory":
+    def move_to(
+        self, status: MemoryStatus, now: datetime, *, confirmed: bool, stale_reason: str = ""
+    ) -> "Memory":
         self._check_transition(status)
         self._require_confirmation(confirmed, f"moving to {status}")
-        return replace(self, status=status, updated_at=now, version=self.version + 1)
+        return replace(
+            self,
+            status=status,
+            stale_reason=stale_reason,
+            updated_at=now,
+            version=self.version + 1,
+        )
 
     def _check_transition(self, status: MemoryStatus) -> None:
         if status not in _TRANSITIONS[self.status]:

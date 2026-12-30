@@ -153,6 +153,9 @@ Outdated memories come first, then unverified ones that agents get at session st
 own conclusions. Enter skips. Each answer is saved at once, so you can stop at any time. If an agent
 changes a memory while you read it, nothing is confirmed and you see the new text.
 
+An outdated memory says why, for example `Possibly outdated: file is gone: Session.swift`.
+Every command accepts the first characters of an ID, at least four: `devbrain show 7f57`.
+
 In Claude Code, `/memory-review` checks the same memories against the code and suggests what to do.
 If you never do any of this, the memory still works, but agents see more unconfirmed statements.
 

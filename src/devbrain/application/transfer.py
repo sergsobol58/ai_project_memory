@@ -116,6 +116,7 @@ def _to_data(memory: Memory) -> dict[str, Any]:
         "details": dict(memory.details),
         "branch": memory.branch,
         "expires_at": memory.expires_at and memory.expires_at.isoformat(),
+        "stale_reason": memory.stale_reason,
         "created_at": memory.created_at.isoformat(),
         "updated_at": memory.updated_at.isoformat(),
         "last_validated_at": memory.last_validated_at and memory.last_validated_at.isoformat(),
@@ -145,6 +146,7 @@ def _from_data(data: Any, project_id: str) -> Memory:
             details=dict(data.get("details") or {}),
             branch=_text(data, "branch"),
             expires_at=_moment(expires) if expires else None,
+            stale_reason=_text(data, "stale_reason"),
             created_at=_moment(data["created_at"]),
             updated_at=_moment(data["updated_at"]),
             last_validated_at=_moment(validated) if validated else None,
@@ -199,6 +201,8 @@ def _to_markdown(memory: Memory) -> list[str]:
         "",
         memory.content,
     ]
+    if memory.stale_reason:
+        lines += ["", f"**Possibly outdated:** {memory.stale_reason}"]
     if memory.reason:
         lines += ["", f"**Reason:** {memory.reason}"]
     for key, value in memory.details.items():

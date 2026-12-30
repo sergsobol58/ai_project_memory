@@ -27,6 +27,7 @@ Facts below were checked on 2026-12-30 on macOS 26 (Intel x86_64), Python 3.12.1
 | 21 | Retention rules only in the user's own settings file | They erase data; a cloned repository must not decide that | Per project |
 | 22 | Unverified knowledge is labelled with its branch, not hidden | Hiding would lose finished work after a merge | Separate memory per branch |
 | 23 | `review` confirms the version that was shown, and indents the text of a memory below its status | An agent may change a memory while it is read, or write text that looks like a status line | Trust the current content |
+| 24 | Shortened IDs only on the command line, and not for `delete --permanent --yes` | Agents always have the full ID; a typing mistake must not erase another memory unseen | Accept them everywhere |
 
 ## Platform findings
 

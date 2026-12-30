@@ -73,5 +73,5 @@ Open:
 - [ ] HTTP transport
 - [ ] `poetry.lock`, `yarn.lock` and `pnpm-lock.yaml`
 - [x] `devbrain review` goes through unconfirmed memories one by one
-- [ ] Commands need full IDs; the first characters are not enough
-- [ ] The reason why a memory became stale is printed by `stale --check` but not kept
+- [x] Commands accept the first characters of an ID
+- [x] The reason why a memory became stale is kept and shown

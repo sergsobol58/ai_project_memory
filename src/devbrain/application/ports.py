@@ -42,6 +42,8 @@ class MemoryRepository(Protocol):
 
     def get(self, memory_id: str) -> Memory | None: ...
 
+    def ids_starting_with(self, start: str, limit: int) -> Sequence[str]: ...
+
     def save(self, memory: Memory, change: str) -> None:
         """Store the next version; fail if another writer stored it first."""
 

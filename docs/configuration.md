@@ -60,7 +60,8 @@ one of them. A failed job is retried after 1, 2, 4 and 8 minutes, then at the ne
 - Its date has passed: `devbrain remember "..." --expires 2027-03-01`. Expired candidates are archived.
 - You verified something that contradicts it, and it was not verified itself.
 
-`devbrain verify <id>` makes it current again. A name such as `click` may also be an ordinary word,
+The reason is kept with the memory. You see it in `devbrain stale`, `show` and `review`, and agents
+see it in every context. `devbrain verify <id>` makes the memory current again and clears it. A name such as `click` may also be an ordinary word,
 so a warning can be a false alarm; nothing is lost by it.
 
 ## Which commits are read

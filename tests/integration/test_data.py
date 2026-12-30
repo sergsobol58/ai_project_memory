@@ -140,6 +140,7 @@ def test_older_backup_is_brought_up_to_date(workspace: Workspace) -> None:
         db.executescript(
             "DROP TABLE background_jobs; DROP TABLE indexed_files; DROP TABLE memory_dependencies;"
             "ALTER TABLE memories DROP COLUMN branch; ALTER TABLE memories DROP COLUMN expires_at;"
+            "ALTER TABLE memories DROP COLUMN stale_reason;"
             "PRAGMA user_version = 3;"
         )
     workspace.backups.restore(backup, NOW + timedelta(seconds=1))

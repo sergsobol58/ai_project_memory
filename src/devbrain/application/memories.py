@@ -38,9 +38,15 @@ _CANDIDATE_POOL = 100
 # How many of the best matches lead to related memories, and what share of the score these get.
 _FOLLOWED = 5
 _RELATED_SHARE = 0.5
+# Long lists of files are cut.
+_MAX_REASON = 500
+# Of a shortened ID, as in Git.
+_MIN_ID = 4
+_MAX_SHOWN_IDS = 5
 _TEXT_FIELDS = (
     "title",
     "content",
+    "stale_reason",
     "reason",
     "scope",
     "tags",
@@ -264,9 +270,9 @@ class MemoryService:
     def supersede(self, memory_id: str, *, confirmed: bool = False) -> Memory:
         return self._move(memory_id, MemoryStatus.SUPERSEDED, confirmed)
 
-    def mark_stale(self, memory_id: str) -> Memory:
+    def mark_stale(self, memory_id: str, reason: str) -> Memory:
         """Flag for review. Needs no confirmation: nothing is lost, and verifying undoes it."""
-        return self._move(memory_id, MemoryStatus.STALE, True)
+        return self._move(memory_id, MemoryStatus.STALE, True, stale_reason=reason[:_MAX_REASON])
 
     def purge(self, memory_id: str, *, confirmed: bool = False) -> None:
         """Erase a memory and its history."""
@@ -358,6 +364,19 @@ class MemoryService:
     def everything(self) -> Sequence[Memory]:
         return self._repository.everything()
 
+    def resolve(self, start: str) -> str:
+        """The full ID for its first characters, if they fit only one memory."""
+        if self.exists(start):
+            return start
+        if len(start) < _MIN_ID:
+            raise ValidationError(f"give at least {_MIN_ID} characters of the ID")
+        found = self._repository.ids_starting_with(start.lower(), _MAX_SHOWN_IDS)
+        if not found:
+            raise NotFoundError(f"no memory with id {start} in this project")
+        if len(found) > 1:
+            raise ValidationError(f"{start} fits several memories: {', '.join(found)}")
+        return found[0]
+
     def exists(self, memory_id: str) -> bool:
         return self._repository.get(memory_id) is not None
 
@@ -394,6 +413,7 @@ class MemoryService:
                 adopted,
                 verified=False,
                 last_validated_at=None,
+                stale_reason="",
                 status=status,
                 source_type=SourceType.UNVERIFIED_ASSUMPTION if confirmed else memory.source_type,
             )
@@ -406,10 +426,13 @@ class MemoryService:
         status: MemoryStatus,
         confirmed: bool,
         expected_version: int | None = None,
+        stale_reason: str = "",
     ) -> Memory:
         current = self.get(memory_id)
         _check_version(current, expected_version)
-        moved = current.move_to(status, self._clock.now(), confirmed=confirmed)
+        moved = current.move_to(
+            status, self._clock.now(), confirmed=confirmed, stale_reason=stale_reason
+        )
         self._repository.save(moved, status.value)
         return moved
 

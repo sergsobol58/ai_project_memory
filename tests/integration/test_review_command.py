@@ -54,7 +54,7 @@ def test_the_most_urgent_comes_first(workspace: Workspace) -> None:
     save(workspace, "Still confirmed", SourceType.USER_CONFIRMED)
     session = save(workspace, "Session", kind=MemoryType.EPISODIC)
     archived = save(workspace, "Archived")
-    workspace.memories.mark_stale(stale.id)
+    workspace.memories.mark_stale(stale.id, "file is gone: a.py")
     workspace.memories.archive(archived.id)
     waiting = [memory.id for memory in workspace.review.unconfirmed()]
     assert waiting == [stale.id, active.id, candidate.id]
