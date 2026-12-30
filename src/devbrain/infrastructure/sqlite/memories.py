@@ -93,12 +93,15 @@ class SqliteMemoryRepository:
                 (memory_id, self._project_id),
             )
 
-    def find(self, where: MemoryFilter, limit: int) -> Sequence[Memory]:
+    def find(
+        self, where: MemoryFilter, limit: int, *, newest_first: bool = False
+    ) -> Sequence[Memory]:
+        ranking = "" if newest_first else "m.verified DESC, m.importance DESC, "
         condition, values = build_condition(self._project_id, where)
         with self._database.read() as db:
             rows = db.execute(
                 f"SELECT m.* FROM memories m WHERE {condition} "  # noqa: S608
-                "ORDER BY m.verified DESC, m.importance DESC, m.updated_at DESC, m.id LIMIT ?",
+                f"ORDER BY {ranking}m.updated_at DESC, m.id LIMIT ?",
                 (*values, limit),
             ).fetchall()
         return [row_to_memory(row) for row in rows]

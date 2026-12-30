@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from devbrain.application.context import ContextBuilder
+from devbrain.application.integrations import IntegrationService
 from devbrain.application.memories import MemoryService
 from devbrain.application.projects import ProjectService
 from devbrain.application.review import ReviewService
@@ -13,6 +14,7 @@ from devbrain.domain.project import Project
 from devbrain.infrastructure.embeddings import FastEmbedProvider
 from devbrain.infrastructure.files import LocalProjectFiles
 from devbrain.infrastructure.git import GitProjectLocator
+from devbrain.infrastructure.installation import JsonInstallRecords, LocalProjectTexts
 from devbrain.infrastructure.redaction import PatternRedactor
 from devbrain.infrastructure.sqlite.database import Database, load_migrations
 from devbrain.infrastructure.sqlite.memories import SqliteMemoryRepository
@@ -56,6 +58,10 @@ class Application:
 
     def database_path(self, project: Project) -> Path:
         return self.home / "projects" / project.id / "memory.db"
+
+    def integrations(self, project: Project, root: Path) -> IntegrationService:
+        file = self.database_path(project).with_name("integrations.json")
+        return IntegrationService(LocalProjectTexts(root), JsonInstallRecords(file, root))
 
     def open(self, directory: Path) -> Workspace:
         project = self.projects.resolve(directory)

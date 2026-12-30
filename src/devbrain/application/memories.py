@@ -242,8 +242,16 @@ class MemoryService:
             raise ConfirmationRequiredError("permanent deletion needs explicit confirmation")
         self._repository.purge(memory_id)
 
-    def find(self, where: MemoryFilter | None = None, limit: int = 20) -> Sequence[Memory]:
-        return self._repository.find(where or MemoryFilter(), _checked_limit(limit))
+    def find(
+        self,
+        where: MemoryFilter | None = None,
+        limit: int = 20,
+        *,
+        newest_first: bool = False,
+    ) -> Sequence[Memory]:
+        return self._repository.find(
+            where or MemoryFilter(), _checked_limit(limit), newest_first=newest_first
+        )
 
     def search(
         self,

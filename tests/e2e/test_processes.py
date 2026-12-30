@@ -111,3 +111,39 @@ def test_cli_extract_previews_then_saves_once(project: Path) -> None:
     cli(project, "verify", row["id"])
     document.unlink()
     assert row["id"] in cli(project, "stale", "--check")
+
+
+def run_hook(directory: Path, stdin: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [COMMAND, "hook", "session-start"],
+        cwd=directory,
+        input=stdin,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def test_session_hook_prints_context_and_never_fails(project: Path, tmp_path: Path) -> None:
+    payload = json.dumps({"hook_event_name": "SessionStart", "cwd": str(project)})
+    assert run_hook(tmp_path, payload).stdout == ""
+    cli(project, "remember", "iOS 16 or later", "--type", "constraint")
+    output = json.loads(run_hook(tmp_path, payload).stdout)["hookSpecificOutput"]
+    assert output["hookEventName"] == "SessionStart"
+    assert "iOS 16 or later" in output["additionalContext"]
+    for stdin in ("", "not json", "[]", '{"cwd": "/missing"}'):
+        result = run_hook(tmp_path, stdin)
+        assert (result.returncode, result.stdout) == (0, "")
+
+
+def test_cli_connects_and_disconnects_an_agent(project: Path) -> None:
+    assert "+" in cli(project, "integrations", "install", "claude", "--dry-run")
+    assert list(project.iterdir()) == []
+    assert "--yes" in cli(project, "integrations", "install", "claude", code=6)
+    cli(project, "integrations", "install", "claude", "--yes")
+    server = json.loads((project / ".mcp.json").read_text())["mcpServers"]["devbrain"]
+    assert server["args"] == ["--home", os.environ["DEVBRAIN_HOME"], "serve"]
+    assert "claude   installed" in cli(project, "integrations", "list")
+    cli(project, "integrations", "uninstall", "claude", "--yes")
+    assert list(project.iterdir()) == []
+    cli(project, "integrations", "install", "emacs", code=1)

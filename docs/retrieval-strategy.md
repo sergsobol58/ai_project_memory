@@ -13,7 +13,7 @@ That happens during the next semantic search, never while saving.
 
 ## Measurements
 
-2026-12-31, Intel i9-9880H, 16 GB, macOS 26, Python 3.12.13, SQLite 3.53.1,
+2026-12-30, Intel i9-9880H, 16 GB, macOS 26, Python 3.12.13, SQLite 3.53.1,
 `paraphrase-multilingual-MiniLM-L12-v2` on the CPU.
 
 Quality on `evaluations/retrieval_dataset.json`: 20 English memories, 40 queries

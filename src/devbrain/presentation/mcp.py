@@ -258,6 +258,53 @@ def create_server(
             view = context_view(context)
             return view if output == "json" else {"markdown": view["markdown"]}
 
+    @server.tool(annotations=_WRITE)
+    def save_session_summary(
+        task: str,
+        completed: str,
+        discoveries: list[str] | None = None,
+        decisions: list[str] | None = None,
+        unresolved: list[str] | None = None,
+        related_files: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Save what a session did and what is open, so the next one can continue.
+
+        The latest summaries are shown when a session starts.
+        """
+        details = {"discoveries": discoveries, "decisions": decisions, "unresolved": unresolved}
+        with _tool_errors():
+            workspace = open_workspace()
+            return _saved_view(
+                workspace,
+                workspace.memories.remember(
+                    NewMemory(
+                        title=" ".join(task.split())[:MAX_TITLE],
+                        content=completed,
+                        type=MemoryType.EPISODIC,
+                        related_files=related_files or (),
+                        details={key: value for key, value in details.items() if value},
+                    )
+                ),
+            )
+
+    @server.tool(annotations=_READ)
+    def review_memories() -> dict[str, Any]:
+        """Find what needs the user's review: conflicts, duplicates, stale and unconfirmed."""
+        with _tool_errors():
+            workspace = open_workspace()
+
+            def with_status(status: MemoryStatus) -> list[dict[str, Any]]:
+                found = workspace.memories.find(MemoryFilter(statuses=(status,)), 20)
+                return [memory_preview(memory) for memory in found]
+
+            return {
+                "notice": NOTICE,
+                "conflicts": [pair_view(pair) for pair in workspace.review.conflicts()],
+                "duplicates": [pair_view(pair) for pair in workspace.review.duplicates()],
+                "stale": with_status(MemoryStatus.STALE),
+                "candidates": with_status(MemoryStatus.CANDIDATE),
+            }
+
     if advanced:
         _add_advanced_tools(server, open_workspace)
     return server

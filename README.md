@@ -4,8 +4,8 @@ Persistent project memory for AI coding agents. Decisions, constraints, known er
 rejected solutions stay on your machine and are shared by every MCP-compatible agent.
 
 No cloud, no LLM and no network are needed. **Status:** core memory, semantic
-search and review work. Agent installers, hooks, background jobs, backup and import/export
-are not implemented yet; see [TASKS.md](TASKS.md).
+search and review work. Agents connect per project. Background
+jobs, backup and import/export are not implemented yet; see [TASKS.md](TASKS.md).
 
 ## Quick start
 
@@ -41,13 +41,12 @@ The MCP server then uses hybrid search by itself; `devbrain search` stays on key
 ## Connect an agent
 
 ```bash
-claude mcp add devbrain -- devbrain serve
-codex mcp add devbrain -- devbrain serve
+devbrain integrations install claude    # or codex, cursor
 ```
 
-The server serves the project of the directory it is started in. If an agent starts it
-elsewhere, use `devbrain -C /path/to/project serve`. These commands follow the options
-of the installed CLIs, but a full session inside each agent has not been tested yet.
+This shows the changes, asks, and edits files of this project only; `uninstall` undoes it.
+Claude Code was tried in real sessions, Codex partly, Cursor not at all:
+see [Integrations](docs/integrations.md).
 
 ## Commands
 
@@ -62,9 +61,11 @@ of the installed CLIs, but a full session inside each agent has not been tested 
 | `extract` | Preview or save candidates from documents |
 | `index` | Prepare semantic search |
 | `archive`, `delete` | Hide; `delete --permanent` erases |
+| `integrations`, `hook` | Connect agents; `hook` is what they call |
 | `serve` | MCP server over stdio; `--advanced` adds review tools |
 
-Options before the command: `--json`, `--quiet`, `--non-interactive`, `--project-dir`.
+Options before the command: `--json`, `--quiet`, `--non-interactive`, `--project-dir`,
+`--home`.
 Exit codes: 1 error, 2 usage, 3 not initialized, 4 not found, 5 version conflict,
 6 confirmation needed.
 
@@ -79,4 +80,5 @@ Exit codes: 1 error, 2 usage, 3 not initialized, 4 not found, 5 version conflict
 - Token counts are deliberately high estimates.
 
 [Architecture](docs/architecture.md) · [Decisions](docs/technical-decisions.md) ·
-[MCP tools](docs/mcp-tools.md) · [Retrieval](docs/retrieval-strategy.md) · [Risks](docs/risks.md)
+[MCP tools](docs/mcp-tools.md) · [Retrieval](docs/retrieval-strategy.md) ·
+[Integrations](docs/integrations.md) · [Risks](docs/risks.md)

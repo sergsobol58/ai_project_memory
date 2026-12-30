@@ -7,8 +7,19 @@ import devbrain
 
 ROOT = Path(devbrain.__file__).parent
 FORBIDDEN = {
-    "domain": ("devbrain.application", "devbrain.infrastructure", "devbrain.presentation"),
-    "application": ("devbrain.infrastructure", "devbrain.presentation", "devbrain.bootstrap"),
+    "domain": (
+        "devbrain.application",
+        "devbrain.integrations",
+        "devbrain.infrastructure",
+        "devbrain.presentation",
+    ),
+    "integrations": ("devbrain.infrastructure", "devbrain.presentation", "devbrain.bootstrap"),
+    "application": (
+        "devbrain.integrations",
+        "devbrain.infrastructure",
+        "devbrain.presentation",
+        "devbrain.bootstrap",
+    ),
     "infrastructure": ("devbrain.presentation", "devbrain.bootstrap"),
 }
 

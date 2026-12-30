@@ -32,6 +32,17 @@ _SECTIONS: Sequence[tuple[str, Collection[MemoryType]]] = (
 # Useful for almost any task, so they fill whatever budget the task's own matches leave.
 _BASELINE = (MemoryType.CONSTRAINT, MemoryType.ARCHITECTURE, MemoryType.PROJECT)
 
+_OVERVIEW = (
+    MemoryType.CONSTRAINT,
+    MemoryType.DECISION,
+    MemoryType.REJECTED_SOLUTION,
+    MemoryType.ARCHITECTURE,
+    MemoryType.PROJECT,
+    MemoryType.PREFERENCE,
+    MemoryType.ERROR,
+    MemoryType.PROCEDURE,
+)
+
 
 @dataclass(frozen=True, slots=True)
 class ProjectContext:
@@ -60,10 +71,28 @@ class ContextBuilder:
     ) -> ProjectContext:
         if not MIN_BUDGET <= token_budget <= MAX_BUDGET:
             raise ValidationError(f"token_budget must be between {MIN_BUDGET} and {MAX_BUDGET}")
+        return self._fill(self._candidates(task, files, symbols, types), token_budget)
+
+    def overview(self, token_budget: int = 1500) -> ProjectContext:
+        """Context for a new session, before the task is known.
+
+        It reaches the agent unasked, so candidates are left out. The exception is the latest
+        session summaries, which let work continue; they are labelled as unverified.
+        """
+        found = list(
+            self._memories.find(MemoryFilter((MemoryType.EPISODIC,)), 2, newest_first=True)
+        )
+        reviewed = (MemoryStatus.ACTIVE, MemoryStatus.STALE)
+        for kind in _OVERVIEW:
+            found += self._memories.find(MemoryFilter((kind,), reviewed), 10)
+        return self._fill(found, token_budget)
+
+    def _fill(self, candidates: Sequence[Memory], token_budget: int) -> ProjectContext:
+        """Take candidates in order for as long as they fit."""
         chosen: list[Memory] = []
         omitted = 0
         text = self._render(chosen)
-        for memory in self._candidates(task, files, symbols, types):
+        for memory in candidates:
             attempt = self._render([*chosen, memory])
             if self._counter.count(attempt) <= token_budget:
                 chosen.append(memory)
@@ -121,6 +150,8 @@ def _render_item(memory: Memory) -> list[str]:
     lines = [f"- **{_one_line(memory.title)}** ({trust}): {body}"]
     if memory.reason:
         lines.append(f"  - Reason: {_one_line(memory.reason)[:_MAX_BODY]}")
+    if unresolved := memory.details.get("unresolved"):
+        lines.append(f"  - Unresolved: {_one_line('; '.join(unresolved))[:_MAX_BODY]}")
     if memory.related_files:
         lines.append(f"  - Files: {', '.join(map(_one_line, memory.related_files[:8]))}")
     source = f", {_one_line(memory.source_reference)}" if memory.source_reference else ""

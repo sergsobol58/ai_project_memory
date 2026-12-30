@@ -17,6 +17,8 @@ TOOLS = {
     "get_decisions",
     "update_memory",
     "get_project_context",
+    "save_session_summary",
+    "review_memories",
 }
 
 

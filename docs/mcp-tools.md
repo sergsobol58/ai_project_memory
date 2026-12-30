@@ -10,6 +10,8 @@
 | `save_memory` | Save knowledge with its source | yes |
 | `save_decision` | Save a decision with reason, alternatives, consequences | yes |
 | `update_memory` | Change an unverified memory; needs `expected_version` | yes |
+| `save_session_summary` | Record what a session did and what is open | yes |
+| `review_memories` | Conflicts, duplicates, stale and unconfirmed memories | no |
 
 With `devbrain serve --advanced`:
 

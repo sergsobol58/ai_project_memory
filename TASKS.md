@@ -3,7 +3,7 @@
 ## Phase 0 - Research and specification
 - [x] Inspect repository and toolchain
 - [x] Verify MCP SDK, SQLite, sqlite-vec, Claude Code and Codex documentation
-- [ ] Verify Cursor documentation
+- [ ] Verify Cursor documentation (its addresses now lead to another product)
 - [x] Requirements, architecture, decisions, risks, plan
 - [x] Choose a first embedding model from a smoke test
 
@@ -32,5 +32,11 @@
 - [ ] Expiration dates; dependency version changes
 
 ## Phase 4 - Agent integration
+- [x] Project-level install, preview and undo for Claude Code, Codex and Cursor
+- [x] Session-start hook, session summaries, four skills
+- [x] Real sessions: Claude Code in full, Codex with the server given on the command line
+- [ ] Codex with its project files, after the user trusts the project
+- [ ] Cursor: check its documentation and try it
+
 ## Phase 5 - Automation
 ## Phase 6 - Production readiness

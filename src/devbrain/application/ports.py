@@ -43,7 +43,10 @@ class MemoryRepository(Protocol):
 
     def purge(self, memory_id: str) -> None: ...
 
-    def find(self, where: MemoryFilter, limit: int) -> Sequence[Memory]: ...
+    def find(
+        self, where: MemoryFilter, limit: int, *, newest_first: bool = False
+    ) -> Sequence[Memory]:
+        """Verified and important first, unless asked for the newest."""
 
     def search_text(self, query: str, where: MemoryFilter, limit: int) -> Sequence[TextMatch]: ...
 

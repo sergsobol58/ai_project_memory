@@ -12,7 +12,9 @@ Facts below were checked on 2026-12-30 on macOS 26 (Intel x86_64), Python 3.12.1
 | 6 | `sqlite-vec` for Phase 2 | 0.1.9 has Intel and ARM macOS wheels and loads here | Separate vector database |
 | 7 | Embeddings are an optional extra | Core must work without them | Mandatory model download |
 | 8 | `paraphrase-multilingual-MiniLM-L12-v2` through `fastembed` as the first model for Phase 2 | See the measurement below | `potion-multilingual-128M`: similar ranking, three times the memory |
-| 9 | Synchronous core | SQLite calls are short and local; async would add no concurrency | `aiosqlite` |
+| 9 | Integrations edit project files only and keep a record for undoing | Global settings affect every project | `claude mcp add --scope user` |
+| 10 | Only a session-start hook | It is the one event where context helps without a model or reading transcripts | Hooks on every prompt or tool: cost tokens and time |
+| 11 | Synchronous core | SQLite calls are short and local; async would add no concurrency | `aiosqlite` |
 
 ## Platform findings
 
@@ -35,5 +37,8 @@ Phase 2 repeats it on a real dataset.
 - Claude Code and Codex both have `SessionStart`, `UserPromptSubmit`, `Stop`,
   `PreCompact` and `SessionEnd` hooks, and accept plain stdout as context for the first two.
 - Skills live in `.claude/skills` (Claude Code) and `.agents/skills` (Codex).
-- Cursor documentation could not be read and Cursor is not installed on this machine.
-  Its adapter must be marked untested until that changes.
+- Cursor is not installed on this machine, and its documentation addresses now redirect to pages
+  about Grok Build. The Cursor adapter follows the long-standing file format and is untested.
+- Claude Code runs project hooks and servers only in a trusted folder; `claude -p` counts as trusted.
+- Codex refuses trust given for a single run. `codex exec --trust` stores it globally, so DevBrain
+  leaves that step to the user.

@@ -1,22 +1,17 @@
 """Command line. Its caller is taken to be the developer."""
 
-import json
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
 
 import typer
-from rich.console import Console
-from rich.markup import escape
-from rich.table import Table
 
 from devbrain.application.extraction import extract as extract_candidates
 from devbrain.application.memories import NewMemory, Strategy
 from devbrain.application.ports import MemoryFilter
 from devbrain.application.review import Findings, Pair
-from devbrain.bootstrap import Application, Workspace, default_home
-from devbrain.domain.errors import ConfirmationRequiredError, ValidationError
+from devbrain.bootstrap import Application, default_home
+from devbrain.domain.errors import ValidationError
 from devbrain.domain.memory import (
     CURRENT_STATUSES,
     Memory,
@@ -25,6 +20,8 @@ from devbrain.domain.memory import (
     RelationType,
     SourceType,
 )
+from devbrain.presentation.cli_agents import hook, integrations_app
+from devbrain.presentation.state import State
 from devbrain.presentation.views import (
     context_view,
     hit_view,
@@ -39,47 +36,10 @@ app = typer.Typer(
     no_args_is_help=True,
     pretty_exceptions_enable=False,
 )
+app.add_typer(integrations_app, name="integrations")
+app.command()(hook)
 
 _TITLE_LENGTH = 80
-
-
-@dataclass(frozen=True, slots=True)
-class _State:
-    application: Application
-    directory: Path
-    json_output: bool
-    quiet: bool
-    interactive: bool
-
-    def open(self) -> Workspace:
-        return self.application.open(self.directory)
-
-    def emit(self, data: Any, text: str = "") -> None:
-        if self.json_output:
-            typer.echo(json.dumps(data, ensure_ascii=False, indent=2))
-        elif text and not self.quiet:
-            typer.echo(text)
-
-    def table(self, rows: list[dict[str, Any]]) -> None:
-        if self.json_output:
-            self.emit(rows)
-            return
-        if not rows:
-            self.emit(rows, "Nothing found.")
-            return
-        table = Table("ID", "Type", "Status", "Title", box=None, header_style="bold")
-        for row in rows:
-            status = row["status"] + (" ✓" if row["verified"] else "")
-            table.add_row(row["id"], row["type"], status, escape(row["title"]))
-        # Piped output has no terminal width, and shortened IDs would be useless there.
-        Console(width=None if sys.stdout.isatty() else 200).print(table)
-
-    def confirm(self, question: str, yes: bool) -> None:
-        if yes:
-            return
-        if not self.interactive:
-            raise ConfirmationRequiredError(f"{question} Repeat with --yes to confirm.")
-        typer.confirm(question, abort=True, err=True)
 
 
 @app.callback()
@@ -88,18 +48,24 @@ def _main(
     directory: Annotated[
         Path, typer.Option("--project-dir", "-C", help="Work as if started here.")
     ] = Path(),
+    home: Annotated[
+        Path | None,
+        typer.Option(envvar="DEVBRAIN_HOME", help="Where all data lives. Default: ~/.devbrain"),
+    ] = None,
     json_output: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
     quiet: Annotated[bool, typer.Option("--quiet", "-q", help="Print only results.")] = False,
     non_interactive: Annotated[
         bool, typer.Option("--non-interactive", help="Never ask questions.")
     ] = False,
 ) -> None:
-    ctx.obj = _State(
-        application=Application(default_home()),
+    custom_home = home.expanduser().resolve() if home else None
+    ctx.obj = State(
+        application=Application(custom_home or default_home()),
         directory=directory,
         json_output=json_output,
         quiet=quiet,
         interactive=not non_interactive and sys.stdin.isatty(),
+        custom_home=custom_home,
     )
 
 
@@ -112,7 +78,7 @@ def init(
     ] = None,
 ) -> None:
     """Create the memory of this project. Writes nothing into the repository."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     projects = state.application.projects
     if link:
         project, created = projects.link(state.directory, link), False
@@ -130,7 +96,7 @@ def init(
 @app.command()
 def status(ctx: typer.Context) -> None:
     """Show the current project and how many memories it has."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     workspace = state.open()
     location = state.application.projects.locate(state.directory)
     counts = workspace.memories.count_by_status()
@@ -157,7 +123,7 @@ def serve(
     """Run the MCP server over stdio."""
     from devbrain.presentation.mcp import create_server  # slow to import, needed only here
 
-    state: _State = ctx.obj
+    state: State = ctx.obj
     create_server(state.open, advanced=advanced).run()
 
 
@@ -169,7 +135,7 @@ def index(
     ] = False,
 ) -> None:
     """Prepare semantic search: embed all current memories locally."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     workspace = state.open()
     if download:
         state.application.embeddings.download()
@@ -194,7 +160,7 @@ def remember(
     importance: Annotated[float, typer.Option(min=0, max=1)] = 0.5,
 ) -> None:
     """Save knowledge. It is stored as verified unless --source says otherwise."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     workspace = state.open()
     saved = workspace.memories.remember(
         NewMemory(
@@ -230,7 +196,7 @@ def search(
     explain: Annotated[bool, typer.Option(help="Show score parts (with --json).")] = False,
 ) -> None:
     """Search current memories."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     where = MemoryFilter(types=memory_type or (), tags=tag or ())
     hits = state.open().memories.search(query, where, limit, strategy).hits
     state.table([hit_view(hit, explain=explain) for hit in hits])
@@ -239,7 +205,7 @@ def search(
 @app.command()
 def recall(ctx: typer.Context, topic: str) -> None:
     """Show what is known about a topic, with content and sources."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     hits = state.open().memories.search(topic, limit=5, strategy=Strategy.KEYWORD).hits
     blocks = [_describe(hit.memory) for hit in hits]
     state.emit([memory_view(h.memory) for h in hits], "\n\n".join(blocks) or "Nothing found.")
@@ -254,7 +220,7 @@ def context(
     symbol: Annotated[list[str] | None, typer.Option()] = None,
 ) -> None:
     """Print the project context an agent would get for a task."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     built = state.open().context.build(
         task, files=file or (), symbols=symbol or (), token_budget=budget
     )
@@ -273,7 +239,7 @@ def list_command(
     limit: Annotated[int, typer.Option(min=1, max=100)] = 20,
 ) -> None:
     """List memories; current ones unless --status is given."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     where = MemoryFilter(
         types=memory_type or (), statuses=status_filter or CURRENT_STATUSES, scope=scope
     )
@@ -287,7 +253,7 @@ def show(
     history: Annotated[bool, typer.Option(help="Include earlier versions.")] = False,
 ) -> None:
     """Show one memory in full."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     memories = state.open().memories
     memory = memories.get(memory_id)
     data, text = memory_view(memory), _describe(memory)
@@ -323,7 +289,7 @@ def update(
     yes: Annotated[bool, typer.Option("--yes", "-y")] = False,
 ) -> None:
     """Change a memory. It has to be verified again afterwards."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     workspace = state.open()
     memories = workspace.memories
     options = {
@@ -347,7 +313,7 @@ def update(
 @app.command()
 def verify(ctx: typer.Context, memory_id: str) -> None:
     """Confirm that a memory is correct and current."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     workspace = state.open()
     memory = workspace.memories.verify(memory_id)
     workspace.review.track_files(memory)
@@ -359,7 +325,7 @@ def archive(
     ctx: typer.Context, memory_id: str, yes: Annotated[bool, typer.Option("--yes", "-y")] = False
 ) -> None:
     """Take a memory out of normal retrieval."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     memories = state.open().memories
     if memories.get(memory_id).verified:
         state.confirm("This memory is verified. Archive it?", yes)
@@ -375,7 +341,7 @@ def delete(
     yes: Annotated[bool, typer.Option("--yes", "-y")] = False,
 ) -> None:
     """Delete a memory. History is kept unless --permanent is given."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     memories = state.open().memories
     memory = memories.get(memory_id)
     if permanent:
@@ -391,14 +357,14 @@ def delete(
 @app.command()
 def conflicts(ctx: typer.Context) -> None:
     """List memories that seem to contradict each other."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     _emit_pairs(state, state.open().review.conflicts())
 
 
 @app.command()
 def duplicates(ctx: typer.Context) -> None:
     """List memories that say nearly the same."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     _emit_pairs(state, state.open().review.duplicates())
 
 
@@ -410,7 +376,7 @@ def supersede(
     yes: Annotated[bool, typer.Option("--yes", "-y")] = False,
 ) -> None:
     """Replace a memory by a newer one. Both are kept."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     workspace = state.open()
     old, new = workspace.memories.get(old_id), workspace.memories.get(new_id)
     state.confirm(f'Replace "{old.title}" by "{new.title}"?', yes)
@@ -421,7 +387,7 @@ def supersede(
 @app.command()
 def link(ctx: typer.Context, source_id: str, relationship: RelationType, target_id: str) -> None:
     """Record a relationship between two memories."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     if relationship is RelationType.SUPERSEDES:
         raise ValidationError("use `devbrain supersede` for that")
     state.open().review.relate(source_id, target_id, relationship)
@@ -436,7 +402,7 @@ def stale(
     ] = False,
 ) -> None:
     """List possibly outdated memories."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     workspace = state.open()
     if check:
         for item in workspace.review.check_files():
@@ -453,7 +419,7 @@ def extract(
     save: Annotated[bool, typer.Option(help="Save the candidates instead of a preview.")] = False,
 ) -> None:
     """Find knowledge in documents: known headings, ADRs and `@devbrain type: text` notes."""
-    state: _State = ctx.obj
+    state: State = ctx.obj
     workspace = state.open()
     root = state.application.projects.locate(state.directory).root
     rows: list[dict[str, Any]] = []
@@ -476,7 +442,7 @@ def extract(
     state.emit(rows, "\n".join(lines) or "Nothing found.")
 
 
-def _emit_pairs(state: _State, pairs: list[Pair]) -> None:
+def _emit_pairs(state: State, pairs: list[Pair]) -> None:
     blocks = [
         f"{pair.reason}\n  {pair.first.id}  {pair.first.title}\n"
         f"  {pair.second.id}  {pair.second.title}"
