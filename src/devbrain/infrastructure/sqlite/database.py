@@ -24,6 +24,18 @@ class Database:
         self._migrations = migrations
         self._ready = False
 
+    @property
+    def latest_version(self) -> int:
+        return len(self._migrations)
+
+    def replace_with(self, source: sqlite3.Connection) -> None:
+        """Overwrite everything in one transaction, then bring an older schema up to date."""
+        with self.read() as connection:
+            source.backup(connection)
+        self._ready = False
+        with self.read():
+            pass
+
     @contextmanager
     def read(self) -> Iterator[sqlite3.Connection]:
         connection = self._open()

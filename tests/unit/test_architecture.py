@@ -12,15 +12,22 @@ FORBIDDEN = {
         "devbrain.integrations",
         "devbrain.infrastructure",
         "devbrain.presentation",
+        "devbrain.evaluation",
     ),
-    "integrations": ("devbrain.infrastructure", "devbrain.presentation", "devbrain.bootstrap"),
+    "integrations": (
+        "devbrain.infrastructure",
+        "devbrain.presentation",
+        "devbrain.bootstrap",
+        "devbrain.evaluation",
+    ),
     "application": (
         "devbrain.integrations",
         "devbrain.infrastructure",
         "devbrain.presentation",
         "devbrain.bootstrap",
+        "devbrain.evaluation",
     ),
-    "infrastructure": ("devbrain.presentation", "devbrain.bootstrap"),
+    "infrastructure": ("devbrain.presentation", "devbrain.bootstrap", "devbrain.evaluation"),
 }
 
 

@@ -57,11 +57,11 @@ class SqliteMemoryRepository:
         self._database = database
         self._project_id = project_id
 
-    def add(self, memory: Memory) -> None:
+    def add(self, memory: Memory, change: str = "created") -> None:
         self._check_project(memory)
         with self._database.write() as db:
             db.execute(_INSERT, _to_row(memory))
-            _record(db, memory, "created")
+            _record(db, memory, change)
 
     def get(self, memory_id: str) -> Memory | None:
         with self._database.read() as db:
@@ -165,6 +165,32 @@ class SqliteMemoryRepository:
             ).fetchall()
         return {row[0]: row[1] for row in rows}
 
+    def count_by_type(self) -> dict[str, int]:
+        condition, values = build_condition(self._project_id, MemoryFilter())
+        with self._database.read() as db:
+            rows = db.execute(
+                f"SELECT m.type, count(*) FROM memories m WHERE {condition} GROUP BY m.type",  # noqa: S608
+                values,
+            ).fetchall()
+        return {row[0]: row[1] for row in rows}
+
+    def everything(self) -> Sequence[Memory]:
+        with self._database.read() as db:
+            rows = db.execute(
+                "SELECT * FROM memories WHERE project_id = ? AND status <> 'deleted' "
+                "ORDER BY created_at, id",
+                (self._project_id,),
+            ).fetchall()
+        return [row_to_memory(row) for row in rows]
+
+    def rebuild_index(self) -> int:
+        with self._database.write() as db:
+            db.execute("DELETE FROM memories_fts")
+            rows = db.execute("SELECT * FROM memories").fetchall()
+            for row in rows:
+                _index(db, row_to_memory(row))
+        return len(rows)
+
     def _check_project(self, memory: Memory) -> None:
         if memory.project_id != self._project_id:
             raise ValueError("a memory cannot be written to another project's repository")
@@ -197,6 +223,10 @@ def _record(db: sqlite3.Connection, memory: Memory, change: str) -> None:
             json.dumps(_to_row(memory), ensure_ascii=False),
         ),
     )
+    _index(db, memory)
+
+
+def _index(db: sqlite3.Connection, memory: Memory) -> None:
     row_id = db.execute("SELECT row_id FROM memories WHERE id = ?", (memory.id,)).fetchone()[0]
     labels = " ".join((memory.scope, *memory.tags, *memory.related_files, *memory.related_symbols))
     extra = " ".join((memory.reason, *_strings(memory.details)))

@@ -19,6 +19,14 @@ class SqliteVectorIndex:
         self._database = database
         self._project_id = project_id
 
+    def clear(self) -> None:
+        with self._database.write() as db:
+            db.execute(
+                "DELETE FROM memory_embeddings WHERE memory_id IN "
+                "(SELECT id FROM memories WHERE project_id = ?)",
+                (self._project_id,),
+            )
+
     def pending(self, model: str, limit: int) -> Sequence[Memory]:
         condition, values = build_condition(self._project_id, MemoryFilter())
         with self._database.read() as db:

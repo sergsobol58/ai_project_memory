@@ -17,7 +17,10 @@ Facts below were checked on 2026-12-30 on macOS 26 (Intel x86_64), Python 3.12.1
 | 11 | Job queue in the project database, one open job per kind, 15-minute leases | Survives crashes; several agents can run workers without doing work twice | Message broker, system service |
 | 12 | The worker runs one job at a time | Jobs compete for one database and one CPU | A concurrency setting |
 | 13 | File checks and document scans run only on listed branches | An unfinished branch would mark shared knowledge as outdated | Checking every checkout |
-| 14 | Synchronous core | SQLite calls are short and local; async would add no concurrency | `aiosqlite` |
+| 14 | Backups are SQLite files; exports are JSON or Markdown | A backup keeps history and is exact; an export is readable and moves between projects | One format for both |
+| 15 | An import is untrusted by default | A file cannot vouch for its own content | Keeping its verified flags |
+| 16 | `devbrain eval` ships in the package | Anyone can repeat the measurements after installing | Scripts in the repository |
+| 17 | Synchronous core | SQLite calls are short and local; async would add no concurrency | `aiosqlite` |
 
 ## Platform findings
 

@@ -22,6 +22,7 @@ from devbrain.domain.memory import (
     RelationType,
     SourceType,
 )
+from devbrain.presentation.mcp_extras import add_prompts, add_resources
 from devbrain.presentation.views import (
     context_view,
     hit_view,
@@ -305,6 +306,8 @@ def create_server(
                 "candidates": with_status(MemoryStatus.CANDIDATE),
             }
 
+    add_resources(server, open_workspace)
+    add_prompts(server)
     if advanced:
         _add_advanced_tools(server, open_workspace)
     return server

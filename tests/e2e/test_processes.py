@@ -179,3 +179,40 @@ async def test_server_does_background_work_when_enabled(project: Path) -> None:
                 break
             await asyncio.sleep(0.1)
     assert found["results"][0]["content"] == "iOS 16"
+
+
+def test_data_commands(project: Path, tmp_path: Path) -> None:
+    cli(project, "remember", "Use FlowStacks", "--type", "decision")
+    backup, export = tmp_path / "copy.db", tmp_path / "export.json"
+    cli(project, "backup", "-o", str(backup))
+    cli(project, "export", "-o", str(export))
+    assert "already exists" in cli(project, "export", "-o", str(export), code=1)
+    assert "### Use FlowStacks" in cli(project, "export", "--format", "markdown")
+    other = tmp_path / "other"
+    other.mkdir()
+    cli(other, "init")
+    assert "1 added" in cli(other, "import", str(export))
+    assert json.loads(cli(other, "--json", "stats"))["by_status"] == {"candidate": 1}
+    assert "--yes" in cli(project, "restore", str(backup), code=6)
+    assert "Restored" in cli(project, "restore", str(backup), "--yes")
+    assert "Indexed 1" in cli(project, "reindex")
+    checks = json.loads(cli(project, "--json", "doctor"))
+    assert all(check["ok"] for check in checks)
+    (tmp_path / "plain").mkdir()
+    cli(tmp_path / "plain", "doctor", code=1)
+
+
+@pytest.mark.parametrize("form", ["markdown", "json"])
+def test_eval_reports_in_both_formats(tmp_path: Path, form: str) -> None:
+    report = cli(tmp_path, "eval", "--scale", "100", "--format", form)
+    if form == "json":
+        assert json.loads(report)["latency"]
+    else:
+        assert "## Retrieval" in report
+
+
+def test_verbose_shows_the_trace_of_an_error(project: Path) -> None:
+    assert "Traceback" not in cli(project, "show", "missing", code=4)
+    trace = cli(project, "--verbose", "show", "missing", code=4)
+    assert "Traceback" in trace
+    assert "memory.db" in trace

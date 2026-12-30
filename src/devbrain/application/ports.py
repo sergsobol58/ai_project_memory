@@ -34,7 +34,7 @@ class VersionRecord:
 
 
 class MemoryRepository(Protocol):
-    def add(self, memory: Memory) -> None: ...
+    def add(self, memory: Memory, change: str = "created") -> None: ...
 
     def get(self, memory_id: str) -> Memory | None: ...
 
@@ -57,6 +57,14 @@ class MemoryRepository(Protocol):
     def history(self, memory_id: str) -> Sequence[VersionRecord]: ...
 
     def count_by_status(self) -> dict[str, int]: ...
+
+    def count_by_type(self) -> dict[str, int]:
+        """Current memories only."""
+
+    def everything(self) -> Sequence[Memory]:
+        """All memories that are not deleted."""
+
+    def rebuild_index(self) -> int: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +130,8 @@ class EmbeddingProvider(Protocol):
 
 
 class VectorIndex(Protocol):
+    def clear(self) -> None: ...
+
     def pending(self, model: str, limit: int) -> Sequence[Memory]:
         """Current memories whose text has no up-to-date vector from this model."""
 

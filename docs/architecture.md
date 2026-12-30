@@ -66,6 +66,8 @@ Every change writes a full snapshot to `memory_versions` in the same transaction
 Updates need `expected_version`. Changing the content of a verified memory needs
 explicit confirmation and removes the verified flag. Permanent deletion needs confirmation.
 
+Tables are described in [Database](database.md).
+
 ## Trust
 
 `source_type` is one of `user_confirmed`, `project_documentation`, `source_derived`,

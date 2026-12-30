@@ -9,3 +9,6 @@
   session summaries and skills.
 - Settings files, a background worker, incremental document scans, and file checks that follow
   renames and respect branches.
+- Backup, restore, export, import, `doctor`, `stats`, `reindex` and `eval`; MCP resources and prompts.
+- Equal statements with different numbers are now conflicts, not duplicates.
+- Hardening against hidden text, foreign exports, and Git settings of cloned repositories.

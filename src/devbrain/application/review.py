@@ -19,13 +19,15 @@ from devbrain.domain.memory import (
     CURRENT_STATUSES,
     Memory,
     MemoryStatus,
+    MemoryType,
     RelationType,
 )
 
 DUPLICATE_OVERLAP = 0.6
 _NEIGHBOURS = 10
 _SCAN = 100
-_WORD = re.compile(r"\w{3,}")
+_WORD = re.compile(r"\w{3,}|\d+")
+_STEM = 5
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,7 +184,13 @@ class ReviewService:
             if topics := opposed(text, _text(other)):
                 reason = f"opposite statements about {', '.join(sorted(topics))}"
                 conflicts.append(Pair(memory, other, reason))
-            elif (overlap := _overlap(memory, other)) >= DUPLICATE_OVERLAP:
+                continue
+            overlap, numbers = _alike(memory, other)
+            if overlap < DUPLICATE_OVERLAP:
+                continue
+            if numbers and MemoryType.EPISODIC not in (memory.type, other.type):
+                conflicts.append(Pair(memory, other, f"same statement, but {numbers}"))
+            else:
                 duplicates.append(Pair(memory, other, f"{overlap:.0%} of the words are shared"))
         return Findings(duplicates, conflicts)
 
@@ -195,6 +203,13 @@ def _key(pair: Pair) -> frozenset[str]:
     return frozenset({pair.first.id, pair.second.id})
 
 
-def _overlap(first: Memory, second: Memory) -> float:
-    a, b = (set(_WORD.findall(_text(m).lower())) for m in (first, second))
-    return len(a & b) / len(a | b) if a and b else 0.0
+def _alike(first: Memory, second: Memory) -> tuple[float, str]:
+    """The share of common words, and how the numbers differ if each side has its own."""
+    a, b = (set(_WORD.findall(_text(memory).lower())) for memory in (first, second))
+    a_numbers, b_numbers = ({word for word in words if word.isdigit()} for words in (a, b))
+    # Shortened, so that "stored" and "store" count as one word.
+    a_words = {word[:_STEM] for word in a - a_numbers}
+    b_words = {word[:_STEM] for word in b - b_numbers}
+    share = len(a_words & b_words) / len(a_words | b_words) if a_words and b_words else 0.0
+    own, others = sorted(a_numbers - b_numbers), sorted(b_numbers - a_numbers)
+    return share, f"{', '.join(own)} against {', '.join(others)}" if own and others else ""

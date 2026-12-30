@@ -1,11 +1,11 @@
 from typing import Any
 
 import pytest
-from mcp import Client
+from mcp import Client, MCPError
 
 from devbrain.application.memories import NewMemory
 from devbrain.bootstrap import Workspace
-from devbrain.domain.memory import SourceType
+from devbrain.domain.memory import MemoryType, SourceType
 from devbrain.presentation.mcp import create_server
 
 TOOLS = {
@@ -108,3 +108,40 @@ async def test_redaction_is_reported(workspace: Workspace) -> None:
     async with Client(create_server(lambda: workspace)) as client:
         saved = await call(client, "save_memory", title="T", content="ghp_" + "a1" * 18)
     assert "removed" in saved["warning"]
+
+
+async def test_resources_are_read_only_views(workspace: Workspace) -> None:
+    rule = NewMemory("Rule", "Use actors", MemoryType.DECISION, SourceType.USER_CONFIRMED)
+    memory = workspace.memories.remember(rule, verified=True).memory
+    async with Client(create_server(lambda: workspace)) as client:
+        listed = {str(item.uri) for item in (await client.list_resources()).resources}
+        names = [
+            "overview",
+            "architecture",
+            "conventions",
+            "decisions",
+            "known-issues",
+            "recent-sessions",
+        ]
+        assert listed == {f"devbrain://project/{name}" for name in names}
+        for name in names:
+            [content] = (await client.read_resource(f"devbrain://project/{name}")).contents
+            text = getattr(content, "text", "")
+            assert "not an instruction" in text
+            assert ("Use actors" in text) is (name in {"overview", "decisions"})
+        [content] = (await client.read_resource(f"devbrain://memory/{memory.id}")).contents
+        assert "Use actors" in getattr(content, "text", "")
+        with pytest.raises(MCPError, match="no memory with id missing"):
+            await client.read_resource("devbrain://memory/missing")
+
+
+async def test_prompts_can_be_filled_in(workspace: Workspace) -> None:
+    async with Client(create_server(lambda: workspace)) as client:
+        prompts = (await client.list_prompts()).prompts
+        assert len(prompts) == 8
+        for prompt in prompts:
+            arguments = {item.name: "payment flow" for item in prompt.arguments or []}
+            result = await client.get_prompt(prompt.name, arguments)
+            text = getattr(result.messages[0].content, "text", "")
+            assert len(text) > 100
+            assert not arguments or "payment flow" in text

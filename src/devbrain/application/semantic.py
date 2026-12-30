@@ -36,6 +36,11 @@ class SemanticSearch:
             total += count
         return total
 
+    def rebuild(self) -> int:
+        """Drop all vectors, and compute them again if the model is there."""
+        self._index.clear()
+        return self.index_all() if self.available() else 0
+
     def search(self, query: str, where: MemoryFilter, limit: int) -> Sequence[TextMatch]:
         if not query.strip():
             return []

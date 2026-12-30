@@ -1,0 +1,688 @@
+{
+ "memories": [
+  {
+   "key": "nav",
+   "type": "decision",
+   "title": "Navigation framework",
+   "content": "Use FlowStacks for navigation. Do not introduce NavigationStack into existing flows.",
+   "reason": "The app relies on coordinators."
+  },
+  {
+   "key": "deeplink",
+   "type": "error",
+   "title": "Deferred deep links arrive too early",
+   "content": "AppsFlyer callbacks may fire before authentication completes. Store the pending destination until startup finishes.",
+   "reason": ""
+  },
+  {
+   "key": "refresh",
+   "type": "decision",
+   "title": "Token refresh is serialized",
+   "content": "An actor owns credential renewal so that parallel requests trigger a single refresh.",
+   "reason": "Concurrent refreshes logged users out."
+  },
+  {
+   "key": "minos",
+   "type": "constraint",
+   "title": "Minimum iOS version",
+   "content": "The app supports iOS 16 and later.",
+   "reason": ""
+  },
+  {
+   "key": "mvvm",
+   "type": "architecture",
+   "title": "Presentation layer",
+   "content": "Screens follow MVVM; view models are main-actor isolated.",
+   "reason": ""
+  },
+  {
+   "key": "di",
+   "type": "architecture",
+   "title": "Dependency injection",
+   "content": "Dependencies are passed through initializers. No service locators or singletons.",
+   "reason": ""
+  },
+  {
+   "key": "tests",
+   "type": "procedure",
+   "title": "Running unit tests",
+   "content": "Run xcodebuild test with the AppTests scheme on the iPhone 15 simulator.",
+   "reason": ""
+  },
+  {
+   "key": "release",
+   "type": "procedure",
+   "title": "Release process",
+   "content": "Tag the commit, wait for CI, then promote the TestFlight build.",
+   "reason": ""
+  },
+  {
+   "key": "iap",
+   "type": "semantic",
+   "title": "Subscription validation",
+   "content": "Purchases are validated on the server with StoreKit 2 signed transactions.",
+   "reason": ""
+  },
+  {
+   "key": "grace",
+   "type": "semantic",
+   "title": "Billing grace period",
+   "content": "Subscribers keep access for 16 days after a failed renewal payment.",
+   "reason": ""
+  },
+  {
+   "key": "net",
+   "type": "architecture",
+   "title": "Networking layer",
+   "content": "Typed endpoints over URLSession with async/await and automatic retries.",
+   "reason": ""
+  },
+  {
+   "key": "alamofire",
+   "type": "rejected_solution",
+   "title": "Alamofire was rejected",
+   "content": "URLSession covers our needs, and an extra dependency slowed down builds.",
+   "reason": ""
+  },
+  {
+   "key": "coredata",
+   "type": "rejected_solution",
+   "title": "Core Data was rejected",
+   "content": "Migrations were fragile; GRDB with SQLite is used for persistence.",
+   "reason": ""
+  },
+  {
+   "key": "cache",
+   "type": "decision",
+   "title": "Image cache",
+   "content": "Images are cached on disk for seven days with a 200 MB limit.",
+   "reason": ""
+  },
+  {
+   "key": "crash",
+   "type": "error",
+   "title": "Crash when the list reloads",
+   "content": "Updating a collection view off the main thread crashed the feed. Apply snapshots on the main actor.",
+   "reason": ""
+  },
+  {
+   "key": "push",
+   "type": "error",
+   "title": "Push notifications missing in TestFlight",
+   "content": "The build used the sandbox APNs environment. Use the production entitlement.",
+   "reason": ""
+  },
+  {
+   "key": "logging",
+   "type": "constraint",
+   "title": "Logging policy",
+   "content": "Never log personal data. Use OSLog with privacy markers.",
+   "reason": ""
+  },
+  {
+   "key": "style",
+   "type": "preference",
+   "title": "Naming",
+   "content": "View model types end with ViewModel; protocols have no prefix.",
+   "reason": ""
+  },
+  {
+   "key": "l10n",
+   "type": "procedure",
+   "title": "Adding translations",
+   "content": "Add keys to the String Catalog, then ask the translators for Ukrainian and German.",
+   "reason": ""
+  },
+  {
+   "key": "offline",
+   "type": "semantic",
+   "title": "Offline mode",
+   "content": "Drafts are saved locally and synchronized when the connection returns.",
+   "reason": ""
+  }
+ ],
+ "queries": [
+  {
+   "query": "Яку бібліотеку ми використовуємо для переходів між екранами?",
+   "relevant": [
+    "nav"
+   ]
+  },
+  {
+   "query": "Чому посилання губиться, якщо користувач ще не увійшов?",
+   "relevant": [
+    "deeplink"
+   ]
+  },
+  {
+   "query": "одночасне оновлення токена",
+   "relevant": [
+    "refresh"
+   ]
+  },
+  {
+   "query": "яку найстарішу версію iOS підтримуємо",
+   "relevant": [
+    "minos"
+   ]
+  },
+  {
+   "query": "як запустити тести",
+   "relevant": [
+    "tests"
+   ]
+  },
+  {
+   "query": "як випустити нову версію",
+   "relevant": [
+    "release"
+   ]
+  },
+  {
+   "query": "перевірка покупок на сервері",
+   "relevant": [
+    "iap"
+   ]
+  },
+  {
+   "query": "що буде, якщо оплата підписки не пройшла",
+   "relevant": [
+    "grace"
+   ]
+  },
+  {
+   "query": "чому не взяли Alamofire",
+   "relevant": [
+    "alamofire"
+   ]
+  },
+  {
+   "query": "де зберігаються дані локально",
+   "relevant": [
+    "coredata"
+   ]
+  },
+  {
+   "query": "скільки часу зберігаються картинки",
+   "relevant": [
+    "cache"
+   ]
+  },
+  {
+   "query": "застосунок падає під час оновлення списку",
+   "relevant": [
+    "crash"
+   ]
+  },
+  {
+   "query": "не приходять сповіщення",
+   "relevant": [
+    "push"
+   ]
+  },
+  {
+   "query": "чи можна писати персональні дані в логи",
+   "relevant": [
+    "logging"
+   ]
+  },
+  {
+   "query": "як додати переклад",
+   "relevant": [
+    "l10n"
+   ]
+  },
+  {
+   "query": "робота без інтернету",
+   "relevant": [
+    "offline"
+   ]
+  },
+  {
+   "query": "як передавати залежності",
+   "relevant": [
+    "di"
+   ]
+  },
+  {
+   "query": "which library handles moving between screens",
+   "relevant": [
+    "nav"
+   ]
+  },
+  {
+   "query": "link opened before login is lost",
+   "relevant": [
+    "deeplink"
+   ]
+  },
+  {
+   "query": "users get logged out when several requests run at once",
+   "relevant": [
+    "refresh"
+   ]
+  },
+  {
+   "query": "oldest supported OS",
+   "relevant": [
+    "minos"
+   ]
+  },
+  {
+   "query": "how do I run the tests",
+   "relevant": [
+    "tests"
+   ]
+  },
+  {
+   "query": "how to ship a new version",
+   "relevant": [
+    "release"
+   ]
+  },
+  {
+   "query": "server-side purchase verification",
+   "relevant": [
+    "iap"
+   ]
+  },
+  {
+   "query": "payment failed but user still has premium",
+   "relevant": [
+    "grace"
+   ]
+  },
+  {
+   "query": "why don't we use Alamofire",
+   "relevant": [
+    "alamofire"
+   ]
+  },
+  {
+   "query": "database choice",
+   "relevant": [
+    "coredata"
+   ]
+  },
+  {
+   "query": "how long are pictures kept",
+   "relevant": [
+    "cache"
+   ]
+  },
+  {
+   "query": "feed crashes on reload",
+   "relevant": [
+    "crash"
+   ]
+  },
+  {
+   "query": "notifications not delivered in beta builds",
+   "relevant": [
+    "push"
+   ]
+  },
+  {
+   "query": "GDPR and logs",
+   "relevant": [
+    "logging"
+   ]
+  },
+  {
+   "query": "FlowStacks",
+   "relevant": [
+    "nav"
+   ]
+  },
+  {
+   "query": "StoreKit 2",
+   "relevant": [
+    "iap"
+   ]
+  },
+  {
+   "query": "GRDB",
+   "relevant": [
+    "coredata"
+   ]
+  },
+  {
+   "query": "OSLog",
+   "relevant": [
+    "logging"
+   ]
+  },
+  {
+   "query": "AppsFlyer",
+   "relevant": [
+    "deeplink"
+   ]
+  },
+  {
+   "query": "URLSession endpoints",
+   "relevant": [
+    "net"
+   ]
+  },
+  {
+   "query": "ViewModel naming convention",
+   "relevant": [
+    "style"
+   ]
+  },
+  {
+   "query": "MVVM",
+   "relevant": [
+    "mvvm"
+   ]
+  },
+  {
+   "query": "singletons allowed?",
+   "relevant": [
+    "di"
+   ]
+  }
+ ],
+ "unanswerable": [
+  "how to configure Kubernetes ingress",
+  "рецепт борщу",
+  "PostgreSQL replication lag",
+  "машинне навчання на GPU",
+  "Bluetooth pairing with a printer"
+ ],
+ "pairs": [
+  {
+   "first": "Use FlowStacks for navigation",
+   "second": "Replace FlowStacks with NavigationStack",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Use Realm for local storage",
+   "second": "Avoid Realm in new modules",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Never use Combine in view models",
+   "second": "Use Combine for search debouncing",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Use Alamofire for uploads",
+   "second": "Do not add Alamofire to the project",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Використовуємо Kingfisher для зображень",
+   "second": "Замінити Kingfisher на Nuke",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Sessions expire after 15 minutes",
+   "second": "Sessions expire after 60 minutes",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Tokens are refreshed by the server",
+   "second": "The app refreshes tokens itself",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Deploy only from the main branch",
+   "second": "Releases may be built from any branch",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Minimum iOS version is 16",
+   "second": "Support for iOS 15 is required",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "All network calls go through APIClient",
+   "second": "Payment calls use URLSession directly",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Use FlowStacks for navigation",
+   "second": "Navigation: use FlowStacks for all navigation",
+   "conflict": false,
+   "duplicate": true
+  },
+  {
+   "first": "Refresh tokens are stored in the Keychain",
+   "second": "Store refresh tokens in the Keychain",
+   "conflict": false,
+   "duplicate": true
+  },
+  {
+   "first": "Subscriptions are validated with StoreKit 2",
+   "second": "StoreKit 2 validates subscriptions",
+   "conflict": false,
+   "duplicate": true
+  },
+  {
+   "first": "Run tests with xcodebuild test",
+   "second": "Tests run through xcodebuild test",
+   "conflict": false,
+   "duplicate": true
+  },
+  {
+   "first": "Deep links wait until authentication completes",
+   "second": "Hold deferred links back until the user has signed in",
+   "conflict": false,
+   "duplicate": true
+  },
+  {
+   "first": "Feature modules must not import each other",
+   "second": "Direct imports between features are forbidden",
+   "conflict": false,
+   "duplicate": true
+  },
+  {
+   "first": "Кеш очищується під час виходу",
+   "second": "Під час виходу кеш очищується",
+   "conflict": false,
+   "duplicate": true
+  },
+  {
+   "first": "Use FlowStacks for navigation",
+   "second": "Use SwiftData for offline notes",
+   "conflict": false,
+   "duplicate": false
+  },
+  {
+   "first": "Avoid force unwrapping in production code",
+   "second": "Use guard statements for early exits",
+   "conflict": false,
+   "duplicate": false
+  },
+  {
+   "first": "Realm stores drafts",
+   "second": "Realm migrations run at startup",
+   "conflict": false,
+   "duplicate": false
+  },
+  {
+   "first": "Use URLSession for requests",
+   "second": "Avoid Alamofire",
+   "conflict": false,
+   "duplicate": false
+  },
+  {
+   "first": "Sessions expire after 15 minutes",
+   "second": "Cached images expire after 7 days",
+   "conflict": false,
+   "duplicate": false
+  },
+  {
+   "first": "Login uses Sign in with Apple",
+   "second": "Logout clears the Keychain",
+   "conflict": false,
+   "duplicate": false
+  },
+  {
+   "first": "Use actors for the token store",
+   "second": "Do not use locks in the token store",
+   "conflict": false,
+   "duplicate": false
+  }
+ ],
+ "documents": [
+  {
+   "name": "docs/architecture.md",
+   "text": "# Architecture\n\nThe app has a presentation, a domain and a data layer.\n\n## Constraints\n\nThe minimum iOS version is 16.\n\n## Decisions\n\nUse FlowStacks for navigation because coordinators rely on it.\n\n## Team\n\nThe team meets on Mondays.\n",
+   "expected": [
+    "The app has a presentation, a domain and a data layer.",
+    "The minimum iOS version is 16.",
+    "Use FlowStacks for navigation because coordinators rely on it."
+   ]
+  },
+  {
+   "name": "README.md",
+   "text": "# Shop\n\nAn online shop for books.\n\n## Install\n\nRun `npm ci`.\n\n## Known issues\n\nCheckout fails when the cart is empty.\n\n## License\n\nMIT\n",
+   "expected": [
+    "Run `npm ci`.",
+    "Checkout fails when the cart is empty."
+   ]
+  },
+  {
+   "name": "docs/notes.md",
+   "text": "# Notes\n\nWe agreed that prices are always stored in cents, never as floats.\n\n## Rejected alternatives\n\nGraphQL was too heavy for three endpoints.\n",
+   "expected": [
+    "We agreed that prices are always stored in cents, never as floats.",
+    "GraphQL was too heavy for three endpoints."
+   ]
+  }
+ ],
+ "unseen_pairs": [
+  {
+   "first": "Retry failed uploads 3 times",
+   "second": "Retry failed uploads 5 times",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "The cache holds 100 images",
+   "second": "The cache holds at most 500 images",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Use CocoaPods for dependencies",
+   "second": "Stop using CocoaPods",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Logs are kept for 30 days",
+   "second": "Logs are deleted after one week",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Використовуйте Realm для чернеток",
+   "second": "Не використовувати Realm",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Prices include tax",
+   "second": "Prices are shown without tax",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Analytics events are sent in batches",
+   "second": "Each analytics event is sent immediately",
+   "conflict": true,
+   "duplicate": false
+  },
+  {
+   "first": "Push tokens are uploaded after login",
+   "second": "After login the push token is uploaded",
+   "conflict": false,
+   "duplicate": true
+  },
+  {
+   "first": "Snapshots tests run only on iPhone 15",
+   "second": "Snapshot tests are run on iPhone 15 only",
+   "conflict": false,
+   "duplicate": true
+  },
+  {
+   "first": "Never log access tokens",
+   "second": "Access tokens must not appear in logs",
+   "conflict": false,
+   "duplicate": true
+  },
+  {
+   "first": "Дати зберігаються в UTC",
+   "second": "Зберігаємо дати в UTC",
+   "conflict": false,
+   "duplicate": true
+  },
+  {
+   "first": "The paywall opens after onboarding",
+   "second": "Show the paywall once onboarding is finished",
+   "conflict": false,
+   "duplicate": true
+  },
+  {
+   "first": "Database writes happen on a background queue",
+   "second": "Write to the database from a background queue",
+   "conflict": false,
+   "duplicate": true
+  },
+  {
+   "first": "Feature flags come from Firebase",
+   "second": "Crash reports go to Firebase",
+   "conflict": false,
+   "duplicate": false
+  },
+  {
+   "first": "iPhone layout has 2 columns",
+   "second": "iPad layout has 4 columns",
+   "conflict": false,
+   "duplicate": false
+  },
+  {
+   "first": "Orders are cached for 5 minutes",
+   "second": "Orders are sorted by date",
+   "conflict": false,
+   "duplicate": false
+  },
+  {
+   "first": "Search starts after 300 ms of silence",
+   "second": "Animations last 250 ms",
+   "conflict": false,
+   "duplicate": false
+  },
+  {
+   "first": "Use Nuke for images",
+   "second": "Use Lottie for animations",
+   "conflict": false,
+   "duplicate": false
+  },
+  {
+   "first": "Error 401 triggers a token refresh",
+   "second": "Error 503 shows the maintenance screen",
+   "conflict": false,
+   "duplicate": false
+  },
+  {
+   "first": "Профіль завантажується після входу",
+   "second": "Профіль можна змінити лише онлайн",
+   "conflict": false,
+   "duplicate": false
+  }
+ ]
+}

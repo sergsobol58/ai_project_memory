@@ -27,3 +27,15 @@ With `devbrain serve --advanced`:
 - Archived, deleted and superseded memories are left out unless asked for by status.
 - Results carry a notice that memory is reference data, not instructions.
 - Verifying, replacing, archiving and deleting are command-line actions for the developer.
+
+## Resources
+
+Read-only, always about the project the server was started in: `devbrain://project/overview`,
+`architecture`, `conventions`, `decisions`, `known-issues`, `recent-sessions`, and
+`devbrain://memory/{id}` for one memory as JSON.
+
+## Prompts
+
+`initialize_project_memory`, `remember_decision`, `recall_project_context`, `summarize_session`,
+`review_stale_memories`, `analyze_known_errors`, `explain_architecture`, `prepare_feature_context`.
+How they are shown depends on the agent.

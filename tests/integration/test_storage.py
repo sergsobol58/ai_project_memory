@@ -1,3 +1,4 @@
+import socket
 import sqlite3
 import stat
 from collections.abc import Callable
@@ -251,3 +252,15 @@ def test_newer_schema_is_refused(tmp_path: Path) -> None:
         pass
     with pytest.raises(StorageError, match="newer"), Database(path, migrations).read():
         pass
+
+
+def test_core_work_needs_no_network(workspace: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(*_: object, **__: object) -> None:
+        raise AssertionError("tried to use the network")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(socket, "getaddrinfo", refuse)
+    memory = workspace.memories.remember(NewMemory("Navigation", "Use FlowStacks")).memory
+    workspace.review.after_change(memory)
+    assert titles(workspace, "navigation") == ["Navigation"]
+    assert workspace.context.build("navigation").memory_ids == (memory.id,)

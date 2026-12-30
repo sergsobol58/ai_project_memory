@@ -10,6 +10,7 @@ from devbrain.domain.errors import ConfirmationRequiredError, ValidationError
 
 MAX_TITLE = 200
 MAX_TEXT = 20_000
+MAX_DETAILS = 40_000
 MAX_ITEMS = 50
 MAX_ITEM = 500
 
@@ -84,6 +85,14 @@ EDITABLE_FIELDS = frozenset(
 )
 
 
+def _text_size(value: Any) -> int:
+    if isinstance(value, Mapping):
+        return sum(_text_size(key) + _text_size(item) for key, item in value.items())
+    if isinstance(value, list | tuple):
+        return sum(map(_text_size, value))
+    return len(str(value))
+
+
 def initial_status(source: SourceType) -> MemoryStatus:
     """Generated or assumed knowledge waits for review; the rest is active at once."""
     if source in (SourceType.AGENT_GENERATED, SourceType.UNVERIFIED_ASSUMPTION):
@@ -130,6 +139,8 @@ class Memory:
                 raise ValidationError(f"{name} has more than {MAX_ITEMS} items")
             if any(not item.strip() or len(item) > MAX_ITEM for item in items):
                 raise ValidationError(f"{name} items must have 1 to {MAX_ITEM} characters")
+        if _text_size(self.details) > MAX_DETAILS:
+            raise ValidationError(f"details hold more than {MAX_DETAILS} characters")
         if not 0 <= self.importance <= 1:
             raise ValidationError("importance must be between 0 and 1")
 

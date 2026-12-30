@@ -1,5 +1,6 @@
 """The composition root: the only module that connects ports to implementations."""
 
+import logging
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -13,6 +14,7 @@ from devbrain.application.projects import ProjectService
 from devbrain.application.review import ReviewService
 from devbrain.application.scanning import DocumentScanner
 from devbrain.application.semantic import SemanticSearch
+from devbrain.application.transfer import TransferService
 from devbrain.config import Config, load_config
 from devbrain.domain.project import Project, ProjectLocation
 from devbrain.infrastructure.embeddings import FastEmbedProvider
@@ -20,6 +22,7 @@ from devbrain.infrastructure.files import LocalProjectFiles
 from devbrain.infrastructure.git import GitProjectLocator
 from devbrain.infrastructure.installation import JsonInstallRecords, LocalProjectTexts
 from devbrain.infrastructure.redaction import PatternRedactor
+from devbrain.infrastructure.sqlite.backup import SqliteBackups
 from devbrain.infrastructure.sqlite.database import Database, load_migrations
 from devbrain.infrastructure.sqlite.jobs import SqliteDocumentIndex, SqliteJobQueue
 from devbrain.infrastructure.sqlite.memories import SqliteMemoryRepository
@@ -30,6 +33,8 @@ from devbrain.infrastructure.sqlite.review import (
 )
 from devbrain.infrastructure.sqlite.vectors import SqliteVectorIndex
 from devbrain.infrastructure.system import EstimatingTokenCounter, SystemClock
+
+_LOG = logging.getLogger(__name__)
 
 
 def default_home() -> Path:
@@ -50,19 +55,21 @@ class Workspace:
     jobs: JobQueue
     config: Config
     location: ProjectLocation
+    transfer: TransferService
+    backups: SqliteBackups
 
 
 class Application:
-    def __init__(self, home: Path) -> None:
+    def __init__(self, home: Path, models: Path | None = None) -> None:
         self.home = home
-        self._clock = SystemClock()
+        self.clock = SystemClock()
         self._redactor = PatternRedactor()
-        self.embeddings = FastEmbedProvider(home / "models")
+        self.embeddings = FastEmbedProvider(models or home / "models")
         self._databases: dict[str, Database] = {}
         self.projects = ProjectService(
             SqliteProjectRegistry(Database(home / "registry.db", REGISTRY_MIGRATIONS)),
             GitProjectLocator(),
-            self._clock,
+            self.clock,
         )
 
     def database_path(self, project: Project) -> Path:
@@ -72,14 +79,17 @@ class Application:
         file = self.database_path(project).with_name("integrations.json")
         return IntegrationService(LocalProjectTexts(root), JsonInstallRecords(file, root))
 
+    def database(self, project: Project) -> Database:
+        if project.id not in self._databases:
+            self._databases[project.id] = Database(self.database_path(project), load_migrations())
+        return self._databases[project.id]
+
     def open(self, directory: Path) -> Workspace:
         project = self.projects.resolve(directory)
         location = self.projects.locate(directory)
         config = load_config(self.config_files(location.root))
-        database = self._databases.get(project.id)
-        if database is None:
-            database = Database(self.database_path(project), load_migrations())
-            self._databases[project.id] = database
+        _LOG.debug("project %s, database %s", project.id, self.database_path(project))
+        database = self.database(project)
         semantic = SemanticSearch(
             self.embeddings,
             SqliteVectorIndex(database, project.id),
@@ -89,7 +99,7 @@ class Application:
             project.id,
             SqliteMemoryRepository(database, project.id),
             self._redactor,
-            self._clock,
+            self.clock,
             weights=RankingWeights(
                 config.retrieval.relevance,
                 config.retrieval.trust,
@@ -100,12 +110,13 @@ class Application:
         )
         context = ContextBuilder(project.name, memories, EstimatingTokenCounter())
         files = LocalProjectFiles(location.root)
+        relationships = SqliteRelationshipRepository(database)
         review = ReviewService(
             memories,
-            SqliteRelationshipRepository(database),
+            relationships,
             SqliteFileTracker(database),
             files,
-            self._clock,
+            self.clock,
         )
         scanner = DocumentScanner(
             memories, review, files, SqliteDocumentIndex(database), config.memory.documents
@@ -120,6 +131,8 @@ class Application:
             SqliteJobQueue(database),
             config,
             location,
+            TransferService(project.id, project.name, memories, relationships, review, self.clock),
+            SqliteBackups(database, self.database_path(project).with_name("backups"), project.id),
         )
 
     def config_files(self, root: Path) -> tuple[Path, Path]:
@@ -155,4 +168,4 @@ class Application:
             handlers[JobKind.EMBED] = lambda cancelled: (
                 f"{workspace.semantic.index_all(cancelled)} embedded"
             )
-        return JobRunner(workspace.jobs, handlers, self._clock)
+        return JobRunner(workspace.jobs, handlers, self.clock)

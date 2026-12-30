@@ -43,6 +43,17 @@ def test_near_duplicates_are_reported_not_merged(workspace: Workspace) -> None:
     assert workspace.review.conflicts() == []
 
 
+def test_same_statement_with_other_numbers_is_a_conflict(workspace: Workspace) -> None:
+    first = save(workspace, "Session length", "Sessions expire after 15 minutes")
+    second = save(workspace, "Session length", "Sessions expire after 60 minutes")
+    findings = workspace.review.after_change(second)
+    assert [pair.second.id for pair in findings.conflicts] == [first.id]
+    assert "60 against 15" in findings.conflicts[0].reason
+    assert findings.duplicates == []
+    reworded = save(workspace, "Session length", "A session expires after 15 minutes, 2 warnings")
+    assert first.id in {p.second.id for p in workspace.review.after_change(reworded).duplicates}
+
+
 def test_relationships_follow_depth_and_vanish_with_a_memory(workspace: Workspace) -> None:
     a, b, c = (save(workspace, name, name) for name in ("aaa", "bbb", "ccc"))
     workspace.review.relate(b.id, a.id, RelationType.DERIVED_FROM)

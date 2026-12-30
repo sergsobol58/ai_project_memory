@@ -87,6 +87,12 @@ class ContextBuilder:
             found += self._memories.find(MemoryFilter((kind,), reviewed), 10)
         return self._fill(found, token_budget)
 
+    def about(self, types: Collection[MemoryType], token_budget: int = 4000) -> ProjectContext:
+        """Everything current of some types, as far as it fits."""
+        newest_first = set(types) == {MemoryType.EPISODIC}
+        found = self._memories.find(MemoryFilter(types), 50, newest_first=newest_first)
+        return self._fill(found, token_budget)
+
     def _fill(self, candidates: Sequence[Memory], token_budget: int) -> ProjectContext:
         """Take candidates in order for as long as they fit."""
         chosen: list[Memory] = []

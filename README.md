@@ -3,11 +3,10 @@
 Persistent project memory for AI coding agents. Decisions, constraints, known errors and
 rejected solutions stay on your machine and are shared by every MCP-compatible agent.
 
-No cloud, no LLM and no network are needed. **Status:** core memory, semantic
-search and review work. Agents connect per project, and a
-background worker is optional. Backup and import/export are not implemented yet; see [TASKS.md](TASKS.md).
+No cloud, no LLM and no network are needed. **Status:** usable, not released yet. What is open is in
+[TASKS.md](TASKS.md).
 
-## Quick start
+## Quick start (five minutes)
 
 Needs [uv](https://docs.astral.sh/uv/) and Git.
 
@@ -62,12 +61,16 @@ see [Integrations](docs/integrations.md).
 | `scan` | Save candidates from changed project documents |
 | `worker`, `jobs` | Background upkeep, off by default; `--once` suits cron |
 | `config` | Show the settings in effect |
-| `index` | Prepare semantic search |
+| `index`, `reindex` | Prepare semantic search; rebuild the indexes |
+| `backup`, `restore` | Copy or replace everything, with history |
+| `export`, `import` | Move memories as JSON, or read them as Markdown |
+| `doctor`, `stats`, `eval` | Check the installation, count, measure |
 | `archive`, `delete` | Hide; `delete --permanent` erases |
 | `integrations`, `hook` | Connect agents; `hook` is what they call |
 | `serve` | MCP server over stdio; `--advanced` adds review tools |
 
-Options before the command: `--json`, `--quiet`, `--non-interactive`, `--project-dir`,
+All options: [CLI reference](docs/cli.md).
+Options before the command: `--json`, `--quiet`, `--verbose`, `--non-interactive`, `--project-dir`,
 `--home`.
 Exit codes: 1 error, 2 usage, 3 not initialized, 4 not found, 5 version conflict,
 6 confirmation needed.
@@ -78,11 +81,15 @@ Exit codes: 1 error, 2 usage, 3 not initialized, 4 not found, 5 version conflict
   shell commands can still run `devbrain`, so restrict that in the agent's permissions if needed.
 - Known credential formats are removed before saving. No pattern list catches every secret.
 - Without the optional model, search does not match synonyms or cross languages.
-- Conflict detection only sees explicit wording such as "use X" against "avoid X".
+- Conflict detection sees explicit wording such as "use X" against "avoid X", and equal statements
+  with different numbers. It misses the rest: see [Evaluation](docs/evaluation.md).
 - `stale --check` compares with the current checkout, so run it on your main branch.
   The background worker does that by itself.
 - Token counts are deliberately high estimates.
 
 [Architecture](docs/architecture.md) · [Decisions](docs/technical-decisions.md) ·
 [MCP tools](docs/mcp-tools.md) · [Retrieval](docs/retrieval-strategy.md) ·
-[Integrations](docs/integrations.md) · [Configuration](docs/configuration.md) · [Risks](docs/risks.md)
+[Integrations](docs/integrations.md) · [Configuration](docs/configuration.md) ·
+[CLI](docs/cli.md) · [Database](docs/database.md) · [Security](docs/security.md) ·
+[Evaluation](docs/evaluation.md) · [Examples](docs/examples.md) ·
+[Troubleshooting](docs/troubleshooting.md) · [Risks](docs/risks.md) · [Contributing](CONTRIBUTING.md)

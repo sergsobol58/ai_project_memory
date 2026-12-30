@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 import subprocess
@@ -7,8 +8,13 @@ from pathlib import Path
 from devbrain.domain.errors import ValidationError
 from devbrain.domain.project import ProjectLocation
 
+_LOG = logging.getLogger(__name__)
 _TIMEOUT_SECONDS = 5
 _RENAME_COMMITS = 500
+# Settings of a copied repository could otherwise make Git start programs.
+_SAFE = ("-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "--no-optional-locks")
+# A partial clone fetches missing objects by itself, through a command its settings can name.
+_OFFLINE = {"GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none"}
 _RENAME = re.compile(r"R\d{3}")
 
 
@@ -45,7 +51,11 @@ def list_files(root: Path, patterns: Sequence[str], ignored: Sequence[str]) -> l
         *(f":(glob){pattern}" for pattern in patterns),
         *(f":(exclude,glob){pattern}" for pattern in ignored),
     )
-    return None if output is None else sorted({path for path in output.split("\0") if path})
+    if output is None:
+        if _git(root, "rev-parse", "--git-dir") is not None:
+            raise ValidationError("git could not list the files of this project")
+        return None
+    return sorted({path for path in output.split("\0") if path})
 
 
 def renames(root: Path) -> list[tuple[str, str]]:
@@ -76,9 +86,10 @@ def _git(directory: Path, *args: str) -> str | None:
     """Run a read-only Git query; None when Git is missing or the query has no answer."""
     # Variables such as GIT_DIR, set inside Git hooks, would point at another repository.
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env |= _OFFLINE
     try:
         result = subprocess.run(  # noqa: S603 - fixed program, no shell
-            ["git", "-C", str(directory), *args],  # noqa: S607
+            ["git", *_SAFE, "-C", str(directory), *args],  # noqa: S607
             capture_output=True,
             text=True,
             timeout=_TIMEOUT_SECONDS,
@@ -89,4 +100,5 @@ def _git(directory: Path, *args: str) -> str | None:
         return None
     except subprocess.TimeoutExpired as error:
         raise ValidationError(f"git did not answer in {_TIMEOUT_SECONDS} s") from error
+    _LOG.debug("git %s in %s: exit %s", args[0], directory, result.returncode)
     return result.stdout.strip() if result.returncode == 0 else None

@@ -3,6 +3,7 @@ from collections.abc import Collection, Sequence
 from fnmatch import fnmatch
 from pathlib import Path, PurePosixPath
 
+from devbrain.domain.errors import ValidationError
 from devbrain.infrastructure.git import list_files, renames
 
 _MAX_BYTES = 5_000_000
@@ -32,16 +33,14 @@ class LocalProjectFiles:
 
     def find(self, patterns: Sequence[str]) -> list[str]:
         """Files matching glob patterns, without those Git or .devbrainignore exclude."""
-        if not patterns:
+        wanted = _inside(patterns)
+        if not wanted:
             return []
-        ignored = [
-            line.strip()
-            for line in (self.read(_IGNORE_FILE) or "").splitlines()
-            if line.strip() and not line.startswith("#")
-        ]
-        found = list_files(self._root, patterns, ignored)
+        lines = (self.read(_IGNORE_FILE) or "").splitlines()
+        ignored = _inside([line for line in lines if not line.startswith("#")])
+        found = list_files(self._root, wanted, ignored)
         if found is None:
-            found = sorted(self._glob(patterns) - self._glob(ignored))
+            found = sorted(self._glob(wanted) - self._glob(ignored))
         names = ((path, PurePosixPath(path).name.lower()) for path in found)
         return [path for path, name in names if not any(fnmatch(name, bad) for bad in _NEVER)]
 
@@ -53,13 +52,17 @@ class LocalProjectFiles:
             return None
 
     def _glob(self, patterns: Sequence[str]) -> set[str]:
-        relative = [pattern.lstrip("/") for pattern in patterns if pattern.strip("/")]
-        return {
-            file.relative_to(self._root).as_posix()
-            for pattern in relative
-            for file in self._root.glob(pattern)
-            if ".." not in pattern and file.is_file()
-        }
+        """Like in Git, a pattern that names a folder stands for everything in it."""
+        found: set[str] = set()
+        for pattern in patterns:
+            try:
+                matches = list(self._root.glob(pattern))
+            except ValueError as error:
+                raise ValidationError(f"invalid file pattern {pattern}: {error}") from error
+            for match in matches:
+                inside = match.rglob("*") if match.is_dir() else [match]
+                found |= {f.relative_to(self._root).as_posix() for f in inside if f.is_file()}
+        return found
 
     def _read(self, path: str) -> bytes | None:
         try:
@@ -71,3 +74,9 @@ class LocalProjectFiles:
             return target.read_bytes()
         except (OSError, ValueError):
             return None
+
+
+def _inside(patterns: Sequence[str]) -> list[str]:
+    """Patterns below the project folder; Git would reject a whole query because of others."""
+    cleaned = (pattern.strip().lstrip("/") for pattern in patterns)
+    return [p for p in cleaned if p and "\0" not in p and ".." not in PurePosixPath(p).parts]

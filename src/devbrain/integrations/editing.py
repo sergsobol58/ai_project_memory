@@ -158,6 +158,12 @@ def skill_files(folder: str) -> list[ManagedFile]:
     ]
 
 
+def skill_text(name: str) -> str:
+    """The instructions of a skill, without its header."""
+    source = files("devbrain.integrations") / "skills" / name / "SKILL.md"
+    return source.read_text("utf-8").split("-->", 1)[1].strip()
+
+
 def _is_ours(handler: Any) -> bool:
     command = handler.get("command") if isinstance(handler, dict) else None
     return isinstance(command, str) and "devbrain" in command and command.endswith(_HOOK_ARGUMENTS)

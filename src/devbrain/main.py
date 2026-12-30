@@ -1,3 +1,4 @@
+import logging
 import sys
 
 import typer
@@ -24,5 +25,6 @@ def main() -> None:
     try:
         app()
     except DevBrainError as error:
+        logging.getLogger("devbrain").debug("error trace", exc_info=error)
         typer.echo(f"Error: {error}", err=True)
         sys.exit(_EXIT_CODES.get(type(error), 1))

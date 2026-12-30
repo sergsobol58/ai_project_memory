@@ -1,6 +1,8 @@
 """Command line. Its caller is taken to be the developer."""
 
+import logging
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -21,6 +23,16 @@ from devbrain.domain.memory import (
     SourceType,
 )
 from devbrain.presentation.cli_agents import hook, integrations_app
+from devbrain.presentation.cli_data import (
+    backup,
+    doctor,
+    eval_command,
+    export,
+    import_command,
+    reindex,
+    restore,
+    stats,
+)
 from devbrain.presentation.cli_worker import background_worker, config, jobs, scan, worker
 from devbrain.presentation.state import State
 from devbrain.presentation.views import (
@@ -38,8 +50,14 @@ app = typer.Typer(
     pretty_exceptions_enable=False,
 )
 app.add_typer(integrations_app, name="integrations")
-for command in (hook, scan, worker, jobs, config):
+_COMMANDS: tuple[Callable[..., None], ...] = (
+    *(hook, scan, worker, jobs, config),
+    *(backup, restore, export, reindex, stats, doctor),
+)
+for command in _COMMANDS:
     app.command()(command)
+app.command("import")(import_command)
+app.command("eval")(eval_command)
 
 _TITLE_LENGTH = 80
 
@@ -56,10 +74,17 @@ def _main(
     ] = None,
     json_output: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
     quiet: Annotated[bool, typer.Option("--quiet", "-q", help="Print only results.")] = False,
+    verbose: Annotated[
+        bool, typer.Option("--verbose", help="Print details and error traces to stderr.")
+    ] = False,
     non_interactive: Annotated[
         bool, typer.Option("--non-interactive", help="Never ask questions.")
     ] = False,
 ) -> None:
+    if verbose:
+        logger = logging.getLogger("devbrain")
+        logger.setLevel(logging.DEBUG)
+        logger.addHandler(logging.StreamHandler())
     custom_home = home.expanduser().resolve() if home else None
     ctx.obj = State(
         application=Application(custom_home or default_home()),

@@ -1,5 +1,6 @@
+import re
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
@@ -22,6 +23,7 @@ from devbrain.domain.errors import (
     VersionConflictError,
 )
 from devbrain.domain.memory import (
+    CURRENT_STATUSES,
     Memory,
     MemoryStatus,
     MemoryType,
@@ -31,6 +33,20 @@ from devbrain.domain.memory import (
 
 MAX_LIMIT = 100
 _CANDIDATE_POOL = 100
+_TEXT_FIELDS = (
+    "title",
+    "content",
+    "reason",
+    "scope",
+    "tags",
+    "related_files",
+    "related_symbols",
+    "source_reference",
+    "details",
+)
+# Terminal control codes, direction overrides and invisible tag characters: they can hide text
+# from the person who reviews a memory while an agent still reads it.
+_HIDDEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]")
 
 _TRUST: Mapping[SourceType, float] = {
     SourceType.USER_CONFIRMED: 0.8,
@@ -289,6 +305,53 @@ class MemoryService:
     def count_by_status(self) -> dict[str, int]:
         return self._repository.count_by_status()
 
+    def count_by_type(self) -> dict[str, int]:
+        return self._repository.count_by_type()
+
+    def everything(self) -> Sequence[Memory]:
+        return self._repository.everything()
+
+    def exists(self, memory_id: str) -> bool:
+        return self._repository.get(memory_id) is not None
+
+    def rebuild_index(self) -> int:
+        return self._repository.rebuild_index()
+
+    def adopt(self, memory: Memory, *, trusted: bool) -> Memory | None:
+        """Add a memory from an export; None if it is already here.
+
+        Another person's file cannot vouch for itself, so without trust nothing arrives as
+        verified, active or confirmed by the user. Session summaries are archived, because new
+        sessions are shown the latest ones without asking.
+        """
+        same_text = NewMemory(memory.title, memory.content)
+        if self.exists(memory.id) or self.contains(same_text):
+            return None
+        fields, _ = self._clean({name: getattr(memory, name) for name in _TEXT_FIELDS})
+        now = self._clock.now()
+        adopted = replace(
+            memory,
+            version=1,
+            created_at=min(memory.created_at, now),
+            updated_at=min(memory.updated_at, now),
+            **fields,
+        )
+        if not trusted:
+            status = memory.status
+            if status in CURRENT_STATUSES:
+                episodic = memory.type is MemoryType.EPISODIC
+                status = MemoryStatus.ARCHIVED if episodic else MemoryStatus.CANDIDATE
+            confirmed = memory.source_type is SourceType.USER_CONFIRMED
+            adopted = replace(
+                adopted,
+                verified=False,
+                last_validated_at=None,
+                status=status,
+                source_type=SourceType.UNVERIFIED_ASSUMPTION if confirmed else memory.source_type,
+            )
+        self._repository.add(adopted, "imported")
+        return adopted
+
     def _move(self, memory_id: str, status: MemoryStatus, confirmed: bool) -> Memory:
         moved = self.get(memory_id).move_to(status, self._clock.now(), confirmed=confirmed)
         self._repository.save(moved, status.value)
@@ -300,11 +363,11 @@ class MemoryService:
         def clean(value: Any) -> Any:
             nonlocal removed
             if isinstance(value, str):
-                text, count = self._redactor.redact(value)
+                text, count = self._redactor.redact(_HIDDEN.sub("", value))
                 removed += count
                 return text
             if isinstance(value, Mapping):
-                return {key: clean(item) for key, item in value.items()}
+                return {clean(key): clean(item) for key, item in value.items()}
             if isinstance(value, list | tuple):
                 return type(value)(clean(item) for item in value)
             return value
