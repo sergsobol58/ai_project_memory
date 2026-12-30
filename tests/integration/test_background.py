@@ -154,7 +154,7 @@ def repository(application: Application, tmp_path: Path, git: Git) -> Path:
 def remember_file(workspace: Workspace) -> str:
     new = NewMemory("Flow", "x", source_type=SourceType.USER_CONFIRMED, related_files=["Old.swift"])
     memory = workspace.memories.remember(new, verified=True).memory
-    workspace.review.track_files(memory)
+    workspace.review.track(memory)
     return memory.id
 
 
@@ -167,10 +167,10 @@ def test_moved_file_does_not_make_memory_stale(
         source = "Old.swift" if name == "Middle.swift" else "Middle.swift"
         git(repository, "mv", source, name)
         git(repository, "commit", "-m", f"move to {name}")
-    [item] = workspace.review.check_files()
+    [item] = workspace.review.check()
     assert (item.marked, item.reason) == (False, "file moved: Old.swift -> New.swift")
     (repository / "New.swift").write_text("something else")
-    [item] = workspace.review.check_files()
+    [item] = workspace.review.check()
     assert item.marked
     assert workspace.memories.get(memory_id).status is MemoryStatus.STALE
 

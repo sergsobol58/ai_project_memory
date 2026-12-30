@@ -11,6 +11,7 @@ erDiagram
   memories ||--o| memory_embeddings : "vector, rebuildable"
   memories ||--o{ memory_relationships : "source and target"
   memories ||--o{ memory_files : "content hashes"
+  memories ||--o{ memory_dependencies : "locked versions"
   memories ||--|| memories_fts : "text index, rebuildable"
   background_jobs
   indexed_files
@@ -24,8 +25,9 @@ erDiagram
 | `memory_embeddings` | One vector per memory, with the model and memory version it was made from |
 | `memory_relationships` | Typed links such as `supersedes` and `contradicts` |
 | `memory_files` | SHA-256 of related files when the memory was last confirmed |
+| `memory_dependencies` | Versions of the dependencies it mentions, from the same moment |
 | `background_jobs` | The job queue; at most one open job of each kind |
-| `indexed_files` | SHA-256 of each document at its last scan |
+| `indexed_files` | SHA-256 of each document at its last scan, and the last commit read |
 
 `devbrain reindex` rebuilds both indexes. Erasing a memory removes its versions, vector, links and
 hashes too, and `secure_delete` overwrites the freed space. Copies in backups remain.

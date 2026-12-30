@@ -14,5 +14,6 @@ the search index. `devbrain --verbose <command>` prints details and error traces
 | "version conflict" | Somebody changed the memory meanwhile; read it again and repeat |
 | Embeddings cannot be installed on an Intel Mac | Use Python 3.12 or 3.13 |
 | Memories become stale on a feature branch | Run `stale --check` on the main branch, then `devbrain verify <id>` |
+| A memory became stale for no good reason | `devbrain verify <id>`; [what makes memories stale](configuration.md#when-a-memory-becomes-stale) |
 | The worker does nothing | `devbrain config` shows whether it is on, `devbrain jobs` what it did |
 | An agent does not see the server | [Integrations](integrations.md#troubleshooting) |

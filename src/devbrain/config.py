@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
+from devbrain.application.cleanup import RetentionPolicy
 from devbrain.domain.errors import ValidationError
 
 
@@ -27,6 +28,7 @@ class RetrievalConfig:
 class MemoryConfig:
     auto_extract: bool = False
     documents: tuple[str, ...] = ("README.md", "CLAUDE.md", "AGENTS.md", "docs/**/*.md")
+    commits: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,24 +38,28 @@ class WorkerConfig:
     branches: tuple[str, ...] = ("main", "master", "develop")
 
 
+_SECTIONS: dict[str, type[Any]] = {
+    "retrieval": RetrievalConfig,
+    "memory": MemoryConfig,
+    "worker": WorkerConfig,
+    "retention": RetentionPolicy,
+}
+# It erases data, so a file that came with a repository must not set it.
+_PERSONAL = frozenset({"retention"})
+
+
 @dataclass(frozen=True, slots=True)
 class Config:
     retrieval: RetrievalConfig = field(default_factory=RetrievalConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
     worker: WorkerConfig = field(default_factory=WorkerConfig)
-
-
-_SECTIONS: dict[str, type[Any]] = {
-    "retrieval": RetrievalConfig,
-    "memory": MemoryConfig,
-    "worker": WorkerConfig,
-}
+    retention: RetentionPolicy = field(default_factory=RetentionPolicy)
 
 
 def load_config(files: Sequence[Path]) -> Config:
-    """Later files win, setting by setting."""
+    """Later files win, setting by setting. The first one is the user's own."""
     merged: dict[str, dict[str, Any]] = {name: {} for name in _SECTIONS}
-    for file in files:
+    for position, file in enumerate(files):
         try:
             data = tomllib.loads(file.read_text("utf-8"))
         except FileNotFoundError:
@@ -63,6 +69,8 @@ def load_config(files: Sequence[Path]) -> Config:
         for name, values in data.items():
             if name not in _SECTIONS or not isinstance(values, dict):
                 raise ValidationError(f"{file}: unknown section {name}")
+            if name in _PERSONAL and position > 0:
+                raise ValidationError(f"{file}: [{name}] is only allowed in {files[0]}")
             merged[name] |= _checked(_SECTIONS[name], values, f"{file}: {name}")
     return Config(**{name: _SECTIONS[name](**values) for name, values in merged.items()})
 
@@ -81,7 +89,9 @@ def _checked(section: type[Any], values: dict[str, Any], where: str) -> dict[str
         elif isinstance(default, bool):
             valid, expected = isinstance(value, bool), "true or false"
         elif isinstance(default, int):
-            valid, expected = number and value == int(value) and value > 0, "a positive number"
+            least = 1 if default else 0
+            valid = number and value == int(value) and value >= least
+            expected = f"a whole number from {least}"
         else:
             valid, expected = number and 0 <= value <= 1, "a number from 0 to 1"
         if not valid:

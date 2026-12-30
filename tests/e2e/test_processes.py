@@ -216,3 +216,19 @@ def test_verbose_shows_the_trace_of_an_error(project: Path) -> None:
     trace = cli(project, "--verbose", "show", "missing", code=4)
     assert "Traceback" in trace
     assert "memory.db" in trace
+
+
+def test_upkeep_commands(project: Path) -> None:
+    def remember(text: str, *options: str) -> str:
+        return str(json.loads(cli(project, "--json", "remember", text, *options))["id"])
+
+    first = remember("Use FlowStacks for navigation", "--expires", "2999-01-01")
+    second = remember("FlowStacks for navigation", "--tag", "ui")
+    assert "Expires: 2999-01-01" in cli(project, "show", first)
+    assert "--yes" in cli(project, "merge", first, second, code=6)
+    assert "is merged into" in cli(project, "merge", first, second, "--yes")
+    assert json.loads(cli(project, "--json", "show", first))["tags"] == ["ui"]
+    assert "future" in cli(project, "remember", "x", "--expires", "2001-01-01", code=1)
+    assert "Nothing to clean up" in cli(project, "cleanup")
+    assert "--commits" in cli(project, "extract", code=1)
+    assert "Nothing found" in cli(project, "extract", "--commits", "5")

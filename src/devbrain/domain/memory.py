@@ -61,7 +61,7 @@ CURRENT_STATUSES = frozenset({MemoryStatus.CANDIDATE, MemoryStatus.ACTIVE, Memor
 
 _S = MemoryStatus
 _TRANSITIONS: Mapping[MemoryStatus, frozenset[MemoryStatus]] = {
-    _S.CANDIDATE: frozenset({_S.ACTIVE, _S.ARCHIVED, _S.DELETED}),
+    _S.CANDIDATE: frozenset({_S.ACTIVE, _S.SUPERSEDED, _S.ARCHIVED, _S.DELETED}),
     _S.ACTIVE: frozenset({_S.STALE, _S.SUPERSEDED, _S.ARCHIVED, _S.DELETED}),
     _S.STALE: frozenset({_S.ACTIVE, _S.SUPERSEDED, _S.ARCHIVED, _S.DELETED}),
     _S.SUPERSEDED: frozenset({_S.ARCHIVED, _S.DELETED}),
@@ -81,6 +81,7 @@ EDITABLE_FIELDS = frozenset(
         "source_reference",
         "importance",
         "details",
+        "expires_at",
     }
 )
 
@@ -122,6 +123,9 @@ class Memory:
     version: int = 1
     last_validated_at: datetime | None = None
     details: Mapping[str, Any] = field(default_factory=dict)
+    branch: str = ""
+    """Where it was saved; empty outside Git."""
+    expires_at: datetime | None = None
 
     def __post_init__(self) -> None:
         if not self.title.strip():
@@ -130,7 +134,7 @@ class Memory:
             raise ValidationError(f"title is longer than {MAX_TITLE} characters")
         if not self.content.strip():
             raise ValidationError("content must not be empty")
-        for name in ("content", "reason", "scope", "source_reference"):
+        for name in ("content", "reason", "scope", "source_reference", "branch"):
             if len(getattr(self, name)) > MAX_TEXT:
                 raise ValidationError(f"{name} is longer than {MAX_TEXT} characters")
         for name in ("tags", "related_files", "related_symbols"):
@@ -158,9 +162,11 @@ class Memory:
     def verify(self, now: datetime) -> "Memory":
         if self.status is not MemoryStatus.ACTIVE:
             self._check_transition(MemoryStatus.ACTIVE)
+        expired = self.expires_at is not None and self.expires_at <= now
         return replace(
             self,
             status=MemoryStatus.ACTIVE,
+            expires_at=None if expired else self.expires_at,
             verified=True,
             last_validated_at=now,
             updated_at=now,

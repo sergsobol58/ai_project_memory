@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -86,7 +86,7 @@ class TransferService:
         for memory in memories:
             adopted = self._memories.adopt(memory, trusted=trusted)
             if adopted is not None:
-                self._review.track_files(adopted)
+                self._review.track(adopted)
                 added += 1
         for relation in relations:
             if self._memories.exists(relation.source_id) and self._memories.exists(
@@ -114,6 +114,8 @@ def _to_data(memory: Memory) -> dict[str, Any]:
         "verified": memory.verified,
         "version": memory.version,
         "details": dict(memory.details),
+        "branch": memory.branch,
+        "expires_at": memory.expires_at and memory.expires_at.isoformat(),
         "created_at": memory.created_at.isoformat(),
         "updated_at": memory.updated_at.isoformat(),
         "last_validated_at": memory.last_validated_at and memory.last_validated_at.isoformat(),
@@ -122,7 +124,7 @@ def _to_data(memory: Memory) -> dict[str, Any]:
 
 def _from_data(data: Any, project_id: str) -> Memory:
     try:
-        validated = data.get("last_validated_at")
+        validated, expires = data.get("last_validated_at"), data.get("expires_at")
         return Memory(
             id=str(UUID(data["id"])),
             project_id=project_id,
@@ -141,6 +143,8 @@ def _from_data(data: Any, project_id: str) -> Memory:
             verified=data.get("verified") is True,
             version=1,  # earlier versions stay in the project they come from
             details=dict(data.get("details") or {}),
+            branch=_text(data, "branch"),
+            expires_at=_moment(expires) if expires else None,
             created_at=_moment(data["created_at"]),
             updated_at=_moment(data["updated_at"]),
             last_validated_at=_moment(validated) if validated else None,
@@ -183,7 +187,7 @@ def _moment(value: str) -> datetime:
     moment = datetime.fromisoformat(value)
     if moment.tzinfo is None:
         raise ValueError("a time has no time zone")
-    return moment
+    return moment.astimezone(UTC)
 
 
 def _to_markdown(memory: Memory) -> list[str]:

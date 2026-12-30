@@ -5,12 +5,15 @@ import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
+from devbrain.application.ports import Commit
 from devbrain.domain.errors import ValidationError
 from devbrain.domain.project import ProjectLocation
 
 _LOG = logging.getLogger(__name__)
 _TIMEOUT_SECONDS = 5
 _RENAME_COMMITS = 500
+_COMMITS = 500
+_COMMIT_ID = re.compile(r"[0-9a-f]{40,64}")
 # Settings of a copied repository could otherwise make Git start programs.
 _SAFE = ("-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "--no-optional-locks")
 # A partial clone fetches missing objects by itself, through a command its settings can name.
@@ -80,6 +83,28 @@ def renames(root: Path) -> list[tuple[str, str]]:
         if _RENAME.fullmatch(part)
     ]
     return found[::-1]
+
+
+class GitHistory:
+    """Commit messages of one checkout."""
+
+    def __init__(self, root: Path) -> None:
+        self._root = root
+
+    def commits(self, after: str | None = None) -> list[Commit]:
+        known = after if after and _COMMIT_ID.fullmatch(after) else None
+        output = _git(
+            self._root,
+            "log",
+            f"--max-count={_COMMITS}",
+            "--format=%H%n%B",
+            "-z",
+            f"{known}..HEAD" if known else "HEAD",
+        )
+        if output is None:  # no commits yet, or history was rewritten and cleaned
+            return self.commits() if known else []
+        entries = [entry.strip().partition("\n") for entry in output.split("\0") if entry.strip()]
+        return [Commit(commit_id, message) for commit_id, _, message in reversed(entries)]
 
 
 def _git(directory: Path, *args: str) -> str | None:

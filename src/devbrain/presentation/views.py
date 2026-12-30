@@ -32,6 +32,8 @@ def memory_view(memory: Memory) -> dict[str, Any]:
         "related_symbols": list(memory.related_symbols),
         "source_reference": memory.source_reference,
         "details": dict(memory.details),
+        "branch": memory.branch,
+        "expires_at": memory.expires_at and memory.expires_at.isoformat(),
         "last_validated_at": memory.last_validated_at and memory.last_validated_at.isoformat(),
     }
     return view | {key: value for key, value in optional.items() if value}
@@ -56,6 +58,8 @@ def memory_preview(memory: Memory) -> dict[str, Any]:
 
 def hit_view(hit: SearchHit, *, explain: bool = False) -> dict[str, Any]:
     view = memory_preview(hit.memory) | {"score": round(hit.score, 4)}
+    if hit.related_to:
+        view["related_to"] = hit.related_to
     if explain:
         view["score_parts"] = {name: round(value, 4) for name, value in hit.parts.items()}
     return view

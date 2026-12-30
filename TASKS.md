@@ -29,7 +29,8 @@
 - [x] Outdated memory detection from related files
 - [x] Rule-based extraction from Markdown and annotations
 - [ ] Extraction with a local LLM (optional)
-- [ ] Expiration dates; dependency version changes
+- [x] Expiration dates; dependency version changes; contradicting verified knowledge
+- [x] Merging duplicates; links in search; branch of each memory; notes in commits
 
 ## Phase 4 - Agent integration
 - [x] Project-level install, preview and undo for Claude Code, Codex and Cursor
@@ -53,6 +54,21 @@
 - [x] Security review and hardening
 - [ ] CI: written; first run on GitHub is still to be checked
 - [x] Guides, examples, CLI reference, release checklist
-- [ ] Retention policies
+- [x] Retention rules
 - [x] MIT license
 - [ ] A first release: the owner decides
+
+## Different from the first specification
+
+Decided, with reasons in `docs/technical-decisions.md`:
+- 15 of the 28 listed MCP tools are not separate tools (`docs/mcp-tools.md` says what to use)
+- One agent hook, at session start, of five possible events
+- No concurrency setting for the worker
+
+Open:
+- [ ] A provider interface for language models; without it no AI extraction and no usage reports
+- [ ] Reading approved session transcripts
+- [ ] Automatic merging: duplicates are reported, a person merges them
+- [ ] Settings for embeddings, privacy and hooks; today they are fixed or commands
+- [ ] HTTP transport
+- [ ] `poetry.lock`, `yarn.lock` and `pnpm-lock.yaml`

@@ -1,13 +1,21 @@
-"""Finds memory candidates in Markdown and source comments by fixed rules, without a model."""
+"""Finds memory candidates in documents, comments and commits by fixed rules, without a model."""
 
 import re
 
 from devbrain.application.memories import NewMemory
+from devbrain.application.ports import Commit
 from devbrain.domain.memory import MAX_TEXT, MAX_TITLE, MemoryType, SourceType
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _NOTE = re.compile(r"@devbrain\s+(\w+)\s*:\s*(.+?)\s*(?:\*/|-->)?\s*$")
+
+# A few words at least, so that "Decision: yes" does not count.
+_TRAILER = re.compile(
+    r"^(decision|constraint|rejected|architecture|convention|"
+    r"рішення|обмеження|відхилено|архітектура)\s*:\s+(\S.{9,}?)\s*$",
+    re.IGNORECASE,
+)
 
 _SECTION_TYPES = (
     (re.compile(r"rejected|відхилен", re.I), MemoryType.REJECTED_SOLUTION),
@@ -25,11 +33,7 @@ _SECTION_TYPES = (
 
 def extract(text: str, reference: str) -> list[NewMemory]:
     """Every result is a candidate: a person decides whether it is worth keeping."""
-    found = [
-        _candidate(match[2], match[2], MemoryType(match[1].lower()), reference)
-        for line in text.splitlines()
-        if (match := _NOTE.search(line)) and match[1].lower() in set(MemoryType)
-    ]
+    found = [_candidate(note, note, kind, reference) for kind, note in _notes(text)]
     sections = _sections(text)
     by_name = {name.lower(): body for name, body in sections if body}
     if "decision" in by_name and "context" in by_name:
@@ -50,6 +54,36 @@ def extract(text: str, reference: str) -> list[NewMemory]:
         if kind and body:
             found.append(_candidate(name, body, kind, reference))
     return found
+
+
+def extract_commit(commit: Commit) -> list[NewMemory]:
+    """Notes and lines such as `Decision: use actors`. Ordinary messages hold no knowledge."""
+    subject, _, body = commit.message.partition("\n")
+    found = _notes(commit.message)
+    for line in body.splitlines():
+        if match := _TRAILER.match(line):
+            kind = next(kind for pattern, kind in _SECTION_TYPES if pattern.search(match[1]))
+            found.append((kind, match[2]))
+    return [
+        NewMemory(
+            title=text[:MAX_TITLE],
+            content=text[:MAX_TEXT],
+            type=kind,
+            source_type=SourceType.SOURCE_DERIVED,
+            source_reference=f"commit:{commit.id[:12]}",
+            details={"commit": subject[:MAX_TITLE]},
+            candidate=True,
+        )
+        for kind, text in found
+    ]
+
+
+def _notes(text: str) -> list[tuple[MemoryType, str]]:
+    return [
+        (MemoryType(match[1].lower()), match[2])
+        for line in text.splitlines()
+        if (match := _NOTE.search(line)) and match[1].lower() in set(MemoryType)
+    ]
 
 
 def _candidate(

@@ -50,6 +50,7 @@ stateDiagram-v2
   stale --> active: re-verify
   active --> superseded
   stale --> superseded
+  candidate --> superseded: merge or replace
   candidate --> archived
   active --> archived
   stale --> archived
@@ -67,6 +68,12 @@ Updates need `expected_version`. Changing the content of a verified memory needs
 explicit confirmation and removes the verified flag. Permanent deletion needs confirmation.
 
 Tables are described in [Database](database.md).
+
+## Branches
+
+All branches and worktrees share one memory. Each memory keeps the branch it was saved on.
+Unverified knowledge from another branch is labelled with its name in every context, except for the
+shared branches in `[worker] branches`. A new session gets the latest summary of its own branch first.
 
 ## Trust
 

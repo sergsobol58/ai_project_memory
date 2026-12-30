@@ -48,6 +48,28 @@ def restore(
     )
 
 
+def cleanup(ctx: typer.Context, yes: Annotated[bool, typer.Option("--yes", "-y")] = False) -> None:
+    """Apply the retention rules of the global settings file. All are off by default."""
+    state: State = ctx.obj
+    service = state.open().cleanup
+    plan = service.plan()
+    data = {
+        "erase": [memory.id for memory in plan.erase],
+        "archive": [memory.id for memory in plan.archive],
+        "backups": [str(path) for path in plan.backups],
+    }
+    if plan.empty:
+        state.emit(data, "Nothing to clean up.")
+        return
+    question = (
+        f"Erase {len(plan.erase)} deleted memories for good, archive {len(plan.archive)}, "
+        f"and remove {len(plan.backups)} old backups?"
+    )
+    state.confirm(question, yes)
+    service.run(plan)
+    state.emit(data, str(plan))
+
+
 def export(
     ctx: typer.Context,
     form: Annotated[ExportFormat, typer.Option("--format")] = ExportFormat.JSON,

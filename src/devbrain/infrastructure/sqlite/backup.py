@@ -52,8 +52,17 @@ class SqliteBackups:
             raise StorageError(f"cannot restore {source}: {error}") from error
         return previous
 
+    def all(self) -> list[Path]:
+        return sorted(self._folder.glob("*.db"))
+
     def newest(self) -> Path | None:
-        return max(self._folder.glob("*.db"), default=None)
+        return max(self.all(), default=None)
+
+    def remove(self, path: Path) -> None:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as error:
+            raise StorageError(f"cannot remove {path}: {error}") from error
 
     def _check_origin(self, copy: sqlite3.Connection, source: Path) -> None:
         version = copy.execute("PRAGMA user_version").fetchone()[0]

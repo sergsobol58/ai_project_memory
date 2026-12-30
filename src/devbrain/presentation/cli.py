@@ -3,6 +3,7 @@
 import logging
 import sys
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -12,7 +13,7 @@ from devbrain.application.extraction import extract as extract_candidates
 from devbrain.application.memories import NewMemory, Strategy
 from devbrain.application.ports import MemoryFilter
 from devbrain.application.review import Findings, Pair
-from devbrain.bootstrap import Application, default_home
+from devbrain.bootstrap import Application, Workspace, default_home
 from devbrain.domain.errors import ValidationError
 from devbrain.domain.memory import (
     CURRENT_STATUSES,
@@ -25,6 +26,7 @@ from devbrain.domain.memory import (
 from devbrain.presentation.cli_agents import hook, integrations_app
 from devbrain.presentation.cli_data import (
     backup,
+    cleanup,
     doctor,
     eval_command,
     export,
@@ -52,7 +54,7 @@ app = typer.Typer(
 app.add_typer(integrations_app, name="integrations")
 _COMMANDS: tuple[Callable[..., None], ...] = (
     *(hook, scan, worker, jobs, config),
-    *(backup, restore, export, reindex, stats, doctor),
+    *(backup, restore, export, reindex, stats, doctor, cleanup),
 )
 for command in _COMMANDS:
     app.command()(command)
@@ -60,6 +62,10 @@ app.command("import")(import_command)
 app.command("eval")(eval_command)
 
 _TITLE_LENGTH = 80
+Expires = Annotated[
+    datetime | None,
+    typer.Option(formats=["%Y-%m-%d"], help="From this day on the memory needs a new check."),
+]
 
 
 @app.callback()
@@ -186,6 +192,7 @@ def remember(
     source: Annotated[SourceType, typer.Option()] = SourceType.USER_CONFIRMED,
     reference: Annotated[str, typer.Option(help="Commit, path or URL.")] = "",
     importance: Annotated[float, typer.Option(min=0, max=1)] = 0.5,
+    expires: Expires = None,
 ) -> None:
     """Save knowledge. It is stored as verified unless --source says otherwise."""
     state: State = ctx.obj
@@ -203,6 +210,7 @@ def remember(
             related_symbols=symbol or (),
             source_reference=reference,
             importance=importance,
+            expires_at=expires and expires.astimezone(UTC),
         ),
         verified=source is SourceType.USER_CONFIRMED,
     )
@@ -314,6 +322,7 @@ def update(
     scope: Annotated[str | None, typer.Option()] = None,
     tag: Annotated[list[str] | None, typer.Option(help="Replaces all tags.")] = None,
     importance: Annotated[float | None, typer.Option(min=0, max=1)] = None,
+    expires: Expires = None,
     yes: Annotated[bool, typer.Option("--yes", "-y")] = False,
 ) -> None:
     """Change a memory. It has to be verified again afterwards."""
@@ -327,6 +336,7 @@ def update(
         "scope": scope,
         "tags": tag,
         "importance": importance,
+        "expires_at": expires and expires.astimezone(UTC),
     }
     changes = {key: value for key, value in options.items() if value is not None}
     current = memories.get(memory_id)
@@ -344,7 +354,7 @@ def verify(ctx: typer.Context, memory_id: str) -> None:
     state: State = ctx.obj
     workspace = state.open()
     memory = workspace.memories.verify(memory_id)
-    workspace.review.track_files(memory)
+    _warn_findings(workspace.review.after_change(memory))
     state.emit(memory_view(memory), f"Verified {memory.id}")
 
 
@@ -413,6 +423,22 @@ def supersede(
 
 
 @app.command()
+def merge(
+    ctx: typer.Context,
+    kept_id: str,
+    duplicate_id: str,
+    yes: Annotated[bool, typer.Option("--yes", "-y")] = False,
+) -> None:
+    """Add what a duplicate knows to another memory, and mark the duplicate as superseded."""
+    state: State = ctx.obj
+    workspace = state.open()
+    kept, duplicate = workspace.memories.get(kept_id), workspace.memories.get(duplicate_id)
+    state.confirm(f'Merge "{duplicate.title}" into "{kept.title}"?', yes)
+    merged = workspace.review.merge(kept_id, duplicate_id, confirmed=True)
+    state.emit(memory_view(merged), f"{duplicate_id} is merged into {kept_id}")
+
+
+@app.command()
 def link(ctx: typer.Context, source_id: str, relationship: RelationType, target_id: str) -> None:
     """Record a relationship between two memories."""
     state: State = ctx.obj
@@ -426,14 +452,14 @@ def link(ctx: typer.Context, source_id: str, relationship: RelationType, target_
 def stale(
     ctx: typer.Context,
     check: Annotated[
-        bool, typer.Option(help="First compare related files of this checkout.")
+        bool, typer.Option(help="First check related files, dependency versions and expiry dates.")
     ] = False,
 ) -> None:
     """List possibly outdated memories."""
     state: State = ctx.obj
     workspace = state.open()
     if check:
-        for item in workspace.review.check_files():
+        for item in workspace.review.check():
             action = "marked stale" if item.marked else "worth a look"
             typer.echo(f"{item.memory.id} {action}: {item.reason}", err=True)
     where = MemoryFilter(statuses=(MemoryStatus.STALE,))
@@ -443,31 +469,45 @@ def stale(
 @app.command()
 def extract(
     ctx: typer.Context,
-    files: Annotated[list[Path], typer.Argument(help="Markdown or source files.")],
+    files: Annotated[list[Path] | None, typer.Argument(help="Markdown or source files.")] = None,
+    commits: Annotated[
+        int, typer.Option(min=0, max=500, help="Also read this many of the latest commits.")
+    ] = 0,
     save: Annotated[bool, typer.Option(help="Save the candidates instead of a preview.")] = False,
 ) -> None:
-    """Find knowledge in documents: known headings, ADRs and `@devbrain type: text` notes."""
+    """Find knowledge in documents and commits.
+
+    Known headings, ADRs, `@devbrain type: text` notes, and commit lines such as `Decision: ...`.
+    """
     state: State = ctx.obj
+    if not files and not commits:
+        raise ValidationError("name files to read, or use --commits")
     workspace = state.open()
-    root = state.application.projects.locate(state.directory).root
+    found = [(new, str(file)) for file in files or () for new in _read_candidates(workspace, file)]
+    if commits:
+        latest = workspace.scanner.commit_candidates(commits)
+        found += [(new, new.source_reference) for new in latest]
     rows: list[dict[str, Any]] = []
-    for file in files:
-        path = file.resolve()
-        if not path.is_relative_to(root):
-            raise ValidationError(f"{file} is outside the project")
-        try:
-            text = path.read_text("utf-8")
-        except (OSError, UnicodeDecodeError) as error:
-            raise ValidationError(f"cannot read {file}: {error}") from error
-        for new in extract_candidates(text, str(path.relative_to(root))):
-            row: dict[str, Any] = {"type": new.type.value, "title": new.title, "file": str(file)}
-            if save and not workspace.memories.contains(new):
-                saved = workspace.memories.remember(new)
-                workspace.review.track_files(saved.memory)
-                row["id"] = saved.memory.id
-            rows.append(row)
+    for new, source in found:
+        row: dict[str, Any] = {"type": new.type.value, "title": new.title, "file": source}
+        if save and not workspace.memories.contains(new):
+            saved = workspace.memories.remember(new)
+            workspace.review.track(saved.memory)
+            row["id"] = saved.memory.id
+        rows.append(row)
     lines = [f"{row.get('id', '-')}  {row['type']}  {row['title']}" for row in rows]
     state.emit(rows, "\n".join(lines) or "Nothing found.")
+
+
+def _read_candidates(workspace: Workspace, file: Path) -> list[NewMemory]:
+    path, root = file.resolve(), workspace.location.root
+    if not path.is_relative_to(root):
+        raise ValidationError(f"{file} is outside the project")
+    try:
+        text = path.read_text("utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise ValidationError(f"cannot read {file}: {error}") from error
+    return extract_candidates(text, str(path.relative_to(root)))
 
 
 def _emit_pairs(state: State, pairs: list[Pair]) -> None:
@@ -513,5 +553,9 @@ def _describe(memory: Memory) -> str:
         lines.append(f"  Files: {', '.join(memory.related_files)}")
     if memory.source_reference:
         lines.append(f"  Source: {memory.source_reference}")
+    if memory.branch:
+        lines.append(f"  Branch: {memory.branch}")
+    if memory.expires_at:
+        lines.append(f"  Expires: {memory.expires_at.astimezone():%Y-%m-%d}")
     lines.append(f"  ID: {memory.id}")
     return "\n".join(lines)

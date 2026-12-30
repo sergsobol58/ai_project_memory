@@ -33,6 +33,7 @@ $ devbrain [OPTIONS] COMMAND [ARGS]...
 * `reindex`: Rebuild the search indexes from the stored...
 * `stats`: Count memories by status and type.
 * `doctor`: Check the installation and the memory of...
+* `cleanup`: Apply the retention rules of the global...
 * `import`: Add memories from a JSON export.
 * `eval`: Measure retrieval and review on a bundled...
 * `init`: Create the memory of this project.
@@ -52,9 +53,10 @@ $ devbrain [OPTIONS] COMMAND [ARGS]...
 * `conflicts`: List memories that seem to contradict each...
 * `duplicates`: List memories that say nearly the same.
 * `supersede`: Replace a memory by a newer one.
+* `merge`: Add what a duplicate knows to another...
 * `link`: Record a relationship between two memories.
 * `stale`: List possibly outdated memories.
-* `extract`: Find knowledge in documents: known...
+* `extract`: Find knowledge in documents and commits.
 * `integrations`: Connect coding agents to this project.
 
 ## `devbrain hook`
@@ -224,6 +226,21 @@ $ devbrain doctor [OPTIONS]
 
 * `--help`: Show this message and exit.
 
+## `devbrain cleanup`
+
+Apply the retention rules of the global settings file. All are off by default.
+
+**Usage**:
+
+```console
+$ devbrain cleanup [OPTIONS]
+```
+
+**Options**:
+
+* `-y, --yes`
+* `--help`: Show this message and exit.
+
 ## `devbrain import`
 
 Add memories from a JSON export. They wait for review unless --trust is given.
@@ -345,6 +362,7 @@ $ devbrain remember [OPTIONS] {content}
 * `--source <user_confirmed|project_documentation|source_derived|agent_generated|unverified_assumption>`: [default: user_confirmed]
 * `--reference <str>`: Commit, path or URL.
 * `--importance <float range>`: [default: 0.5; 0&lt;=x&lt;=1]
+* `--expires <%Y-%m-%d>`: From this day on the memory needs a new check.
 * `--help`: Show this message and exit.
 
 ## `devbrain search`
@@ -468,6 +486,7 @@ $ devbrain update [OPTIONS] {memory_id}
 * `--scope <str>`
 * `--tag <list[str]>`: Replaces all tags.
 * `--importance <float range>`: [0&lt;=x&lt;=1]
+* `--expires <%Y-%m-%d>`: From this day on the memory needs a new check.
 * `-y, --yes`
 * `--help`: Show this message and exit.
 
@@ -576,6 +595,26 @@ $ devbrain supersede [OPTIONS] {old_id} {new_id}
 * `-y, --yes`
 * `--help`: Show this message and exit.
 
+## `devbrain merge`
+
+Add what a duplicate knows to another memory, and mark the duplicate as superseded.
+
+**Usage**:
+
+```console
+$ devbrain merge [OPTIONS] {kept_id} {duplicate_id}
+```
+
+**Arguments**:
+
+* `kept_id <str>`: [required]
+* `duplicate_id <str>`: [required]
+
+**Options**:
+
+* `-y, --yes`
+* `--help`: Show this message and exit.
+
 ## `devbrain link`
 
 Record a relationship between two memories.
@@ -608,25 +647,28 @@ $ devbrain stale [OPTIONS]
 
 **Options**:
 
-* `--check / --no-check`: First compare related files of this checkout.  [default: no-check]
+* `--check / --no-check`: First check related files, dependency versions and expiry dates.  [default: no-check]
 * `--help`: Show this message and exit.
 
 ## `devbrain extract`
 
-Find knowledge in documents: known headings, ADRs and `@devbrain type: text` notes.
+Find knowledge in documents and commits.
+
+Known headings, ADRs, `@devbrain type: text` notes, and commit lines such as `Decision: ...`.
 
 **Usage**:
 
 ```console
-$ devbrain extract [OPTIONS] {files}...
+$ devbrain extract [OPTIONS] [files]...
 ```
 
 **Arguments**:
 
-* `files... <list[Path]>`: Markdown or source files.  [required]
+* `files... <list[Path]>`: Markdown or source files.
 
 **Options**:
 
+* `--commits <int range>`: Also read this many of the latest commits.  [default: 0; 0&lt;=x&lt;=500]
 * `--save / --no-save`: Save the candidates instead of a preview.  [default: no-save]
 * `--help`: Show this message and exit.
 

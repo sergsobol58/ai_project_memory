@@ -21,7 +21,10 @@ def scan(ctx: typer.Context) -> None:
     """Read changed project documents and save what they hold as candidates."""
     state: State = ctx.obj
     report = state.open().scanner.scan()
-    text = f"{report.files} changed files: {report.added} added, {report.updated} updated"
+    text = (
+        f"{report.files} changed files, {report.commits} new commits: "
+        f"{report.added} added, {report.updated} updated"
+    )
     state.emit(asdict(report), text)
 
 

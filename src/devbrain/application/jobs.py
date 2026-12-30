@@ -19,6 +19,7 @@ class JobKind(StrEnum):
     EMBED = "embed"
     CHECK_FILES = "check_files"
     SCAN_DOCUMENTS = "scan_documents"
+    CLEAN_UP = "clean_up"
 
 
 @dataclass(frozen=True, slots=True)

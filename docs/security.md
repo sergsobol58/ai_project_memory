@@ -17,7 +17,8 @@ contents and transcripts are not stored. Everything is in `~/.devbrain`, readabl
   patterns catches every secret.
 - `delete` hides a memory and keeps its history. `delete --permanent` erases both, after
   confirmation. Backups and exports made earlier still hold it, so delete those files yourself.
-- Nothing expires by itself: there is no retention policy yet.
+- Nothing is erased by itself unless you set `[retention]` in your own settings file; see
+  [Configuration](configuration.md).
 
 ## Threats and what is done about them
 

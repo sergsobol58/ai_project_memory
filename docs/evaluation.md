@@ -10,7 +10,7 @@ keyword search is measured. The data is `src/devbrain/evaluation/dataset.json`.
 
 ## Results
 
-2026-12-30, DevBrain 0.1.0, Intel i9-9880H, 16 GB, macOS 26, Python 3.12.13,
+2026-12-31, DevBrain 0.1.0, Intel i9-9880H, 16 GB, macOS 26, Python 3.12.13,
 SQLite 3.53.1, `paraphrase-multilingual-MiniLM-L12-v2` on the CPU.
 
 ### Finding memories
@@ -51,10 +51,10 @@ from two unrelated statements that differ mainly in a number.
 
 | Operation | P50 ms | P95 ms |
 |---|---|---|
-| Keyword search | 9.1 | 10.4 |
-| Semantic search | 59.0 | 66.2 |
-| Hybrid search | 68.3 | 75.8 |
-| Context | 77.6 | 84.2 |
+| Keyword search | 13.7 | 17.7 |
+| Semantic search | 72.8 | 82.6 |
+| Hybrid search | 87.1 | 100.8 |
+| Context | 96.5 | 119.2 |
 
 The targets were a P95 under 100 ms for keyword and under 500 ms for hybrid search.
 

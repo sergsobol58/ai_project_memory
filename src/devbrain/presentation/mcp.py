@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from mcp.server import MCPServer
@@ -110,13 +111,17 @@ def create_server(
         related_symbols: list[str] | None = None,
         source: SourceType = SourceType.AGENT_GENERATED,
         source_reference: str = "",
+        expires_in_days: Annotated[int, Field(ge=1, le=3650)] | None = None,
     ) -> dict[str, Any]:
         """Save durable project knowledge. The answer lists possible duplicates and
         conflicts; tell the user about conflicts.
 
         Use source=user_confirmed only when the user stated it. source_reference is a commit,
-        file path or URL.
+        file path or URL. Set expires_in_days only for facts that are true for a limited time.
         """
+        expires_at = (
+            datetime.now(UTC) + timedelta(days=expires_in_days) if expires_in_days else None
+        )
         with _tool_errors():
             workspace = open_workspace()
             return _saved_view(
@@ -133,6 +138,7 @@ def create_server(
                         related_files=related_files or (),
                         related_symbols=related_symbols or (),
                         source_reference=source_reference,
+                        expires_at=expires_at,
                     )
                 ),
             )
@@ -179,7 +185,8 @@ def create_server(
         limit: Limit = 10,
         explain: bool = False,
     ) -> dict[str, Any]:
-        """Search current project memories, best first. Content is shortened."""
+        """Search current project memories, best first. Content is shortened. related_to
+        marks results that are linked to another result."""
         with _tool_errors():
             where = MemoryFilter(types=memory_types or (), tags=tags or ())
             found = open_workspace().memories.search(query, where, limit)

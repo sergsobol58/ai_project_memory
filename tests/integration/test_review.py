@@ -79,18 +79,18 @@ def test_deleted_file_makes_memory_stale_and_verifying_restores_it(
     workspace: Workspace, source: Path
 ) -> None:
     memory = save(workspace, "Flow", "Owned here", related_files=[source.name])
-    workspace.review.track_files(memory)
-    assert workspace.review.check_files() == []
+    workspace.review.track(memory)
+    assert workspace.review.check() == []
     source.unlink()
-    [item] = workspace.review.check_files()
+    [item] = workspace.review.check()
     assert item.marked
     assert "gone" in item.reason
     stale = workspace.memories.get(memory.id)
     assert stale.status is MemoryStatus.STALE
     assert stale.content == memory.content
     restored = workspace.memories.verify(memory.id)
-    workspace.review.track_files(restored)
-    assert workspace.review.check_files() == []
+    workspace.review.track(restored)
+    assert workspace.review.check() == []
 
 
 @pytest.mark.parametrize(
@@ -105,9 +105,9 @@ def test_changed_file_is_judged_by_its_symbols(
     workspace: Workspace, source: Path, symbols: list[str], text: str, marked: bool
 ) -> None:
     memory = save(workspace, "F", "x", related_files=[source.name], related_symbols=symbols)
-    workspace.review.track_files(memory)
+    workspace.review.track(memory)
     source.write_text(text)
-    [item] = workspace.review.check_files()
+    [item] = workspace.review.check()
     assert item.marked is marked
     expected = MemoryStatus.STALE if marked else MemoryStatus.ACTIVE
     assert workspace.memories.get(memory.id).status is expected
@@ -118,9 +118,9 @@ def test_files_outside_the_project_are_never_read(workspace: Workspace, tmp_path
     (workspace.project.root / "link.txt").symlink_to(tmp_path / "secret.txt")
     paths = ["../secret.txt", str(tmp_path / "secret.txt"), "link.txt", "bad\0name"]
     memory = save(workspace, "Paths", "x", related_files=paths)
-    workspace.review.track_files(memory)
+    workspace.review.track(memory)
     (tmp_path / "secret.txt").write_text("changed")
-    assert workspace.review.check_files() == []
+    assert workspace.review.check() == []
 
 
 def test_conflicts_do_not_cross_projects(make_workspace: Callable[[str], Workspace]) -> None:

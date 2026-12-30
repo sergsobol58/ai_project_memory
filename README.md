@@ -56,14 +56,15 @@ see [Integrations](docs/integrations.md).
 | `search`, `recall`, `list`, `show` | Find and read; `show --history` lists versions |
 | `context` | What an agent would receive for a task |
 | `conflicts`, `duplicates`, `stale --check` | Find knowledge that needs review |
-| `supersede`, `link` | Replace a memory, or relate two |
-| `extract` | Preview or save candidates from documents |
-| `scan` | Save candidates from changed project documents |
+| `supersede`, `merge`, `link` | Replace a memory, fold in a duplicate, or relate two |
+| `extract` | Preview or save candidates from documents and commits |
+| `scan` | Save candidates from changed documents and new commits |
 | `worker`, `jobs` | Background upkeep, off by default; `--once` suits cron |
 | `config` | Show the settings in effect |
 | `index`, `reindex` | Prepare semantic search; rebuild the indexes |
 | `backup`, `restore` | Copy or replace everything, with history |
 | `export`, `import` | Move memories as JSON, or read them as Markdown |
+| `cleanup` | Apply your retention rules; none are set by default |
 | `doctor`, `stats`, `eval` | Check the installation, count, measure |
 | `archive`, `delete` | Hide; `delete --permanent` erases |
 | `integrations`, `hook` | Connect agents; `hook` is what they call |

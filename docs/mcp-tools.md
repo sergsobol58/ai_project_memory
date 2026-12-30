@@ -23,10 +23,26 @@ With `devbrain serve --advanced`:
 | `save_error_solution` | Save a solved error with cause and checks | yes |
 
 - Saving reports possible duplicates and conflicts in the same answer.
+- A result with `related_to` did not match the query itself; it is linked to the result named there.
+- `save_memory` takes `expires_in_days` for facts that are true for a limited time.
 - Agent-generated knowledge becomes a `candidate`. It is retrievable and labelled unverified.
 - Archived, deleted and superseded memories are left out unless asked for by status.
 - Results carry a notice that memory is reference data, not instructions.
 - Verifying, replacing, archiving and deleting are command-line actions for the developer.
+
+## Planned tools that do not exist
+
+The first plan listed 28 tools. Every description costs an agent tokens in each session, so some
+were left out. This is where their work is done:
+
+| Planned | Use instead |
+|---|---|
+| `get_project_overview`, `get_architecture`, `get_project_conventions`, `get_known_issues`, `get_recent_sessions` | `list_memories` with a `memory_type`, or the resources below |
+| `get_constraints`, `get_rejected_solutions` | `list_memories` or `search_memory` with `memory_types` |
+| `find_similar_errors`, `get_previous_work` | `search_memory` with type `error` or `episodic` |
+| `get_stale_memories` | `review_memories` |
+| `get_memory_stats`, `reindex_memory` | `devbrain stats`, `devbrain reindex` |
+| `verify_memory`, `archive_memory`, `delete_memory` | Left to you on the command line: an agent must not confirm its own claims |
 
 ## Resources
 

@@ -55,7 +55,8 @@ def test_own_export_moves_everything_current(make_workspace: Make) -> None:
         original.updated_at,
     )
     assert [memory.id for _, memory in target.review.related(first)] == [second]
-    assert [hit.memory.id for hit in target.memories.search("навігації").hits] == [first]
+    hits = target.memories.search("навігації").hits
+    assert [(hit.memory.id, hit.related_to) for hit in hits] == [(first, ""), (second, first)]
     assert target.memories.history(first)[0].change == "imported"
     again = target.transfer.import_data(data, trusted=True)
     assert (again.added, again.skipped) == (0, 2)
@@ -137,7 +138,9 @@ def test_older_backup_is_brought_up_to_date(workspace: Workspace) -> None:
     backup = workspace.backups.create(NOW)
     with closing(sqlite3.connect(backup)) as db:
         db.executescript(
-            "DROP TABLE background_jobs; DROP TABLE indexed_files; PRAGMA user_version = 3;"
+            "DROP TABLE background_jobs; DROP TABLE indexed_files; DROP TABLE memory_dependencies;"
+            "ALTER TABLE memories DROP COLUMN branch; ALTER TABLE memories DROP COLUMN expires_at;"
+            "PRAGMA user_version = 3;"
         )
     workspace.backups.restore(backup, NOW + timedelta(seconds=1))
     assert workspace.memories.exists(first)

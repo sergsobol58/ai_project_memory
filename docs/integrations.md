@@ -65,6 +65,8 @@ For any agent that reads `AGENTS.md`, this text helps:
 
 ## What was tried
 
+Besides the demo below, Claude Code uses DevBrain in its own repository since 2026-12-31.
+
 2026-12-30, macOS on Intel, a separate demo project, one run of each check:
 
 | Check | Claude Code 2.1.358 (Haiku) | Codex 0.180.0-alpha.5.1 |

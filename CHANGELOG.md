@@ -10,5 +10,8 @@
 - Settings files, a background worker, incremental document scans, and file checks that follow
   renames and respect branches.
 - Backup, restore, export, import, `doctor`, `stats`, `reindex` and `eval`; MCP resources and prompts.
+- Search follows links between memories; duplicates can be merged; memories keep their branch.
+- Knowledge becomes stale on expiry, breaking dependency versions and contradicting verified knowledge.
+- Notes in commit messages, and retention rules.
 - Equal statements with different numbers are now conflicts, not duplicates.
 - Hardening against hidden text, foreign exports, and Git settings of cloned repositories.

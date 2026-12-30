@@ -192,12 +192,12 @@ def _outdated(workspace: Workspace) -> dict[str, float]:
             related_symbols=["Flow"],
         )
         memory = workspace.memories.remember(new).memory
-        workspace.review.track_files(memory)
+        workspace.review.track(memory)
         ids[name] = memory.id
     (root / "rewritten.py").write_text("class Router: ...\n", "utf-8")
     (root / "deleted.py").unlink()
     (root / "edited.py").write_text("class Flow: ...\n\nlimit = 3\n", "utf-8")
-    workspace.review.check_files()
+    workspace.review.check()
     stale = MemoryStatus.STALE
     return _scores(
         [

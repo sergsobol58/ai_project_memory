@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from devbrain.application.cleanup import CleanupService
 from devbrain.application.context import ContextBuilder
 from devbrain.application.integrations import IntegrationService
 from devbrain.application.jobs import Cancelled, Handler, JobKind, JobQueue, JobRunner
@@ -17,9 +18,10 @@ from devbrain.application.semantic import SemanticSearch
 from devbrain.application.transfer import TransferService
 from devbrain.config import Config, load_config
 from devbrain.domain.project import Project, ProjectLocation
+from devbrain.infrastructure.dependencies import LockedDependencies
 from devbrain.infrastructure.embeddings import FastEmbedProvider
 from devbrain.infrastructure.files import LocalProjectFiles
-from devbrain.infrastructure.git import GitProjectLocator
+from devbrain.infrastructure.git import GitHistory, GitProjectLocator
 from devbrain.infrastructure.installation import JsonInstallRecords, LocalProjectTexts
 from devbrain.infrastructure.redaction import PatternRedactor
 from devbrain.infrastructure.sqlite.backup import SqliteBackups
@@ -28,8 +30,8 @@ from devbrain.infrastructure.sqlite.jobs import SqliteDocumentIndex, SqliteJobQu
 from devbrain.infrastructure.sqlite.memories import SqliteMemoryRepository
 from devbrain.infrastructure.sqlite.registry import REGISTRY_MIGRATIONS, SqliteProjectRegistry
 from devbrain.infrastructure.sqlite.review import (
-    SqliteFileTracker,
     SqliteRelationshipRepository,
+    SqliteTracker,
 )
 from devbrain.infrastructure.sqlite.vectors import SqliteVectorIndex
 from devbrain.infrastructure.system import EstimatingTokenCounter, SystemClock
@@ -57,6 +59,7 @@ class Workspace:
     location: ProjectLocation
     transfer: TransferService
     backups: SqliteBackups
+    cleanup: CleanupService
 
 
 class Application:
@@ -95,6 +98,8 @@ class Application:
             SqliteVectorIndex(database, project.id),
             config.retrieval.min_similarity,
         )
+        relationships = SqliteRelationshipRepository(database)
+        branch = location.branch or ""
         memories = MemoryService(
             project.id,
             SqliteMemoryRepository(database, project.id),
@@ -107,19 +112,32 @@ class Application:
                 config.retrieval.recency,
             ),
             semantic=semantic,
+            relationships=relationships,
+            branch=branch,
         )
-        context = ContextBuilder(project.name, memories, EstimatingTokenCounter())
+        context = ContextBuilder(
+            project.name, memories, EstimatingTokenCounter(), branch, config.worker.branches
+        )
         files = LocalProjectFiles(location.root)
-        relationships = SqliteRelationshipRepository(database)
         review = ReviewService(
             memories,
             relationships,
-            SqliteFileTracker(database),
+            SqliteTracker(database, "memory_files"),
+            SqliteTracker(database, "memory_dependencies"),
             files,
+            LockedDependencies(files),
             self.clock,
         )
         scanner = DocumentScanner(
-            memories, review, files, SqliteDocumentIndex(database), config.memory.documents
+            memories,
+            review,
+            files,
+            SqliteDocumentIndex(database),
+            config.memory.documents,
+            GitHistory(location.root) if config.memory.commits else None,
+        )
+        backups = SqliteBackups(
+            database, self.database_path(project).with_name("backups"), project.id
         )
         return Workspace(
             project,
@@ -132,7 +150,8 @@ class Application:
             config,
             location,
             TransferService(project.id, project.name, memories, relationships, review, self.clock),
-            SqliteBackups(database, self.database_path(project).with_name("backups"), project.id),
+            backups,
+            CleanupService(memories, backups, config.retention, self.clock),
         )
 
     def config_files(self, root: Path) -> tuple[Path, Path]:
@@ -153,17 +172,27 @@ class Application:
             return run
 
         def check() -> str:
-            found = workspace.review.check_files()
+            found = workspace.review.check()
             marked = sum(item.marked for item in found)
             return f"{marked} marked stale, {len(found) - marked} worth a look"
 
         def scan() -> str:
             report = workspace.scanner.scan()
-            return f"{report.files} files, {report.added} added, {report.updated} updated"
+            return (
+                f"{report.files} files, {report.commits} commits, "
+                f"{report.added} added, {report.updated} updated"
+            )
+
+        def clean_up(_: Cancelled) -> str:
+            plan = workspace.cleanup.plan()
+            workspace.cleanup.run(plan)
+            return str(plan)
 
         handlers: dict[JobKind, Handler] = {JobKind.CHECK_FILES: on_known_branch(check)}
         if workspace.config.memory.auto_extract:
             handlers[JobKind.SCAN_DOCUMENTS] = on_known_branch(scan)
+        if workspace.config.retention.active:
+            handlers[JobKind.CLEAN_UP] = clean_up
         if workspace.semantic.available():
             handlers[JobKind.EMBED] = lambda cancelled: (
                 f"{workspace.semantic.index_all(cancelled)} embedded"

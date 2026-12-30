@@ -22,6 +22,10 @@ Facts below were checked on 2026-12-30 on macOS 26 (Intel x86_64), Python 3.12.1
 | 16 | `devbrain eval` ships in the package | Anyone can repeat the measurements after installing | Scripts in the repository |
 | 17 | CI actions are pinned to commits, and nothing is published from CI | A moved tag cannot change what runs | Version tags |
 | 18 | Synchronous core | SQLite calls are short and local; async would add no concurrency | `aiosqlite` |
+| 19 | 15 of 28 planned MCP tools are not separate, and agents cannot verify, archive or delete | Descriptions cost tokens in every session; see [MCP tools](mcp-tools.md) | One tool per question |
+| 20 | Dependencies are matched by name in the text, direct ones only, breaking versions only | Works without asking anybody to list them; few false alarms | A field that people forget to fill |
+| 21 | Retention rules only in the user's own settings file | They erase data; a cloned repository must not decide that | Per project |
+| 22 | Unverified knowledge is labelled with its branch, not hidden | Hiding would lose finished work after a merge | Separate memory per branch |
 
 ## Platform findings
 

@@ -1,4 +1,5 @@
 import re
+import sys
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -11,6 +12,7 @@ from devbrain.application.ports import (
     MemoryFilter,
     MemoryRepository,
     Redactor,
+    RelationshipRepository,
     TextMatch,
     VersionRecord,
 )
@@ -33,6 +35,9 @@ from devbrain.domain.memory import (
 
 MAX_LIMIT = 100
 _CANDIDATE_POOL = 100
+# How many of the best matches lead to related memories, and what share of the score these get.
+_FOLLOWED = 5
+_RELATED_SHARE = 0.5
 _TEXT_FIELDS = (
     "title",
     "content",
@@ -71,6 +76,7 @@ class NewMemory:
     source_reference: str = ""
     importance: float = 0.5
     details: Mapping[str, Any] = field(default_factory=dict)
+    expires_at: datetime | None = None
     candidate: bool = False
     """Wait for review even if the source is normally trusted."""
 
@@ -96,6 +102,7 @@ class SearchHit:
     score: float
     parts: Mapping[str, float]
     """How the score was built, for debug output."""
+    related_to: str = ""
 
 
 class Strategy(StrEnum):
@@ -138,7 +145,7 @@ def rank(matches: Sequence[TextMatch], now: datetime, weights: RankingWeights) -
         }
         if memory.status is MemoryStatus.STALE:
             parts["stale"] = -0.2
-        hits.append(SearchHit(memory, sum(parts.values()), parts))
+        hits.append(SearchHit(memory, sum(parts.values()), parts, match.related_to))
     return sorted(hits, key=lambda h: (-h.score, h.memory.id))
 
 
@@ -153,8 +160,12 @@ class MemoryService:
         clock: Clock,
         weights: RankingWeights | None = None,
         semantic: SemanticSearch | None = None,
+        relationships: RelationshipRepository | None = None,
+        branch: str = "",
     ) -> None:
         self._project_id = project_id
+        self._relationships = relationships
+        self._branch = branch
         self._repository = repository
         self._redactor = redactor
         self._clock = clock
@@ -179,6 +190,7 @@ class MemoryService:
             }
         )
         now = self._clock.now()
+        _check_expiry(new.expires_at, now)
         memory = Memory(
             id=str(uuid4()),
             project_id=self._project_id,
@@ -190,6 +202,8 @@ class MemoryService:
             importance=new.importance,
             verified=verified,
             last_validated_at=now if verified else None,
+            branch=self._branch,
+            expires_at=new.expires_at,
             **fields,
         )
         self._repository.add(memory)
@@ -228,7 +242,9 @@ class MemoryService:
         cleaned, redactions = self._clean(
             {k: _unique(v) if isinstance(v, list | tuple) else v for k, v in changes.items()}
         )
-        edited = current.edit(cleaned, self._clock.now(), confirmed=confirmed)
+        now = self._clock.now()
+        _check_expiry(cleaned.get("expires_at"), now)
+        edited = current.edit(cleaned, now, confirmed=confirmed)
         self._repository.save(edited, "updated")
         return Saved(edited, redactions)
 
@@ -291,7 +307,37 @@ class MemoryService:
                 )
             found.append(semantic.search(query, where, _CANDIDATE_POOL))
         matches = fuse(found) if strategy is Strategy.HYBRID else found[0]
+        matches = self._with_related(matches, where)
         return SearchResult(rank(matches, self._clock.now(), self._weights)[:limit], strategy)
+
+    def _with_related(self, matches: Sequence[TextMatch], where: MemoryFilter) -> list[TextMatch]:
+        """Add what the best matches are linked to, such as a memory that contradicts one."""
+        best = {match.memory.id: match for match in matches[:_FOLLOWED]}
+        if not best or self._relationships is None:
+            return list(matches)
+        known = {match.memory.id for match in matches}
+        origins: dict[str, TextMatch] = {}
+        for link in self._relationships.of(*best):
+            for origin, other in (
+                (link.source_id, link.target_id),
+                (link.target_id, link.source_id),
+            ):
+                if origin in best and other not in known:
+                    current = origins.get(other)
+                    if current is None or best[origin].score > current.score:
+                        origins[other] = best[origin]
+        related = self._repository.find_by_ids(origins, where) if origins else []
+        return [
+            *matches,
+            *(
+                TextMatch(m, origins[m.id].score * _RELATED_SHARE, origins[m.id].memory.id)
+                for m in related
+            ),
+        ]
+
+    def matching(self, where: MemoryFilter) -> Sequence[Memory]:
+        """Everything that fits, for upkeep."""
+        return self._repository.find(where, sys.maxsize)
 
     def find_by_reference(
         self, files: Collection[str], symbols: Collection[str], limit: int = 20
@@ -332,6 +378,7 @@ class MemoryService:
         adopted = replace(
             memory,
             version=1,
+            branch=memory.branch if trusted else "",
             created_at=min(memory.created_at, now),
             updated_at=min(memory.updated_at, now),
             **fields,
@@ -377,6 +424,11 @@ class MemoryService:
 
 def _unique(items: Sequence[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(item.strip() for item in items))
+
+
+def _check_expiry(expires_at: datetime | None, now: datetime) -> None:
+    if expires_at is not None and expires_at <= now:
+        raise ValidationError("the expiry date must be in the future")
 
 
 def _checked_limit(limit: int) -> int:

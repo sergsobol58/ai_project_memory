@@ -1,7 +1,7 @@
 import json
 import sqlite3
 from collections.abc import Collection, Mapping, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -38,6 +38,8 @@ _COLUMNS = (
     "created_at",
     "updated_at",
     "last_validated_at",
+    "branch",
+    "expires_at",
 )
 _JSON_COLUMNS = frozenset({"tags", "related_files", "related_symbols", "details"})
 
@@ -103,6 +105,16 @@ class SqliteMemoryRepository:
                 f"SELECT m.* FROM memories m WHERE {condition} "  # noqa: S608
                 f"ORDER BY {ranking}m.updated_at DESC, m.id LIMIT ?",
                 (*values, limit),
+            ).fetchall()
+        return [row_to_memory(row) for row in rows]
+
+    def find_by_ids(self, ids: Collection[str], where: MemoryFilter) -> Sequence[Memory]:
+        condition, values = build_condition(self._project_id, where)
+        with self._database.read() as db:
+            rows = db.execute(
+                f"SELECT m.* FROM memories m WHERE {condition} "  # noqa: S608
+                "AND m.id IN (SELECT value FROM json_each(?)) ORDER BY m.id",
+                (*values, json.dumps(sorted(ids))),
             ).fetchall()
         return [row_to_memory(row) for row in rows]
 
@@ -205,6 +217,10 @@ def build_condition(project_id: str, where: MemoryFilter) -> tuple[str, list[Any
     if where.scope is not None:
         parts.append("m.scope = ?")
         values.append(where.scope)
+    for column, moment in (("updated_at", where.updated_before), ("expires_at", where.expired_at)):
+        if moment is not None:
+            parts.append(f"m.{column} <= ?")
+            values.append(moment.astimezone(UTC).isoformat())
     for tag in where.tags:
         parts.append("EXISTS (SELECT 1 FROM json_each(m.tags) t WHERE t.value = ?)")
         values.append(tag)
@@ -264,6 +280,8 @@ def _to_row(memory: Memory) -> dict[str, Any]:
 
 def row_to_memory(row: Mapping[str, Any] | sqlite3.Row) -> Memory:
     validated = row["last_validated_at"]
+    # Snapshots from before these columns do not have them.
+    later = {name: row[name] if name in row.keys() else None for name in ("branch", "expires_at")}  # noqa: SIM118
     return Memory(
         id=row["id"],
         project_id=row["project_id"],
@@ -285,4 +303,6 @@ def row_to_memory(row: Mapping[str, Any] | sqlite3.Row) -> Memory:
         created_at=datetime.fromisoformat(row["created_at"]),
         updated_at=datetime.fromisoformat(row["updated_at"]),
         last_validated_at=datetime.fromisoformat(validated) if validated else None,
+        branch=later["branch"] or "",
+        expires_at=datetime.fromisoformat(later["expires_at"]) if later["expires_at"] else None,
     )

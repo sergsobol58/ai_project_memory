@@ -16,6 +16,8 @@ class MemoryFilter:
     statuses: Collection[MemoryStatus] = CURRENT_STATUSES
     tags: Collection[str] = ()
     scope: str | None = None
+    updated_before: datetime | None = None
+    expired_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +25,8 @@ class TextMatch:
     memory: Memory
     score: float
     """Higher is better. Comparable only within one result list."""
+    related_to: str = ""
+    """The match that led here, if the query itself did not."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +51,8 @@ class MemoryRepository(Protocol):
         self, where: MemoryFilter, limit: int, *, newest_first: bool = False
     ) -> Sequence[Memory]:
         """Verified and important first, unless asked for the newest."""
+
+    def find_by_ids(self, ids: Collection[str], where: MemoryFilter) -> Sequence[Memory]: ...
 
     def search_text(self, query: str, where: MemoryFilter, limit: int) -> Sequence[TextMatch]: ...
 
@@ -80,15 +86,15 @@ class Relationship:
 class RelationshipRepository(Protocol):
     def add(self, relationship: Relationship, now: datetime) -> None: ...
 
-    def of(self, memory_id: str) -> Sequence[Relationship]: ...
+    def of(self, *memory_ids: str) -> Sequence[Relationship]: ...
 
     def with_type(self, kind: RelationType) -> Sequence[Relationship]: ...
 
 
-class FileTracker(Protocol):
-    """Remembers what related files contained when a memory was last confirmed."""
+class Tracker(Protocol):
+    """Remembers a state by name, such as file hashes, from when a memory was last confirmed."""
 
-    def store(self, memory_id: str, hashes: Mapping[str, str]) -> None: ...
+    def store(self, memory_id: str, states: Mapping[str, str]) -> None: ...
 
     def all(self) -> Mapping[str, Mapping[str, str]]: ...
 
@@ -101,6 +107,29 @@ class ProjectFiles(Protocol):
 
     def moved_to(self, path: str) -> str | None:
         """Where a missing file went, if the project's history tells."""
+
+
+class ProjectDependencies(Protocol):
+    def versions(self) -> Mapping[str, str]:
+        """Locked versions of direct dependencies, by lower-case name with hyphens."""
+
+
+@dataclass(frozen=True, slots=True)
+class Commit:
+    id: str
+    message: str
+
+
+class ProjectHistory(Protocol):
+    def commits(self, after: str | None = None) -> Sequence[Commit]:
+        """Recent commits, oldest first; only those after a known one if it is given."""
+
+
+class BackupStore(Protocol):
+    def all(self) -> Sequence[Path]:
+        """Oldest first."""
+
+    def remove(self, path: Path) -> None: ...
 
 
 class ProjectDocuments(Protocol):

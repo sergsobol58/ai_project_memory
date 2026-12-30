@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+from typing import Literal
 
 from devbrain.application.ports import Relationship
 from devbrain.domain.memory import RelationType
@@ -22,8 +23,10 @@ class SqliteRelationshipRepository:
                 ),
             )
 
-    def of(self, memory_id: str) -> Sequence[Relationship]:
-        return self._select("source_id = ? OR target_id = ?", memory_id, memory_id)
+    def of(self, *memory_ids: str) -> Sequence[Relationship]:
+        marks = ", ".join("?" * len(memory_ids))
+        condition = f"source_id IN ({marks}) OR target_id IN ({marks})"
+        return self._select(condition, *memory_ids, *memory_ids)
 
     def with_type(self, kind: RelationType) -> Sequence[Relationship]:
         return self._select("type = ?", kind.value)
@@ -38,21 +41,28 @@ class SqliteRelationshipRepository:
         return [Relationship(row[0], row[1], RelationType(row[2])) for row in rows]
 
 
-class SqliteFileTracker:
-    def __init__(self, database: Database) -> None:
-        self._database = database
+class SqliteTracker:
+    """States by memory and name, in one of the tables that have these three columns."""
 
-    def store(self, memory_id: str, hashes: Mapping[str, str]) -> None:
+    def __init__(
+        self, database: Database, table: Literal["memory_files", "memory_dependencies"]
+    ) -> None:
+        self._database = database
+        self._table = table
+
+    def store(self, memory_id: str, states: Mapping[str, str]) -> None:
         with self._database.write() as db:
-            db.execute("DELETE FROM memory_files WHERE memory_id = ?", (memory_id,))
+            db.execute(f"DELETE FROM {self._table} WHERE memory_id = ?", (memory_id,))  # noqa: S608
             db.executemany(
-                "INSERT INTO memory_files VALUES (?, ?, ?)",
-                [(memory_id, path, content_hash) for path, content_hash in hashes.items()],
+                f"INSERT INTO {self._table} VALUES (?, ?, ?)",  # noqa: S608
+                [(memory_id, name, state) for name, state in states.items()],
             )
 
     def all(self) -> Mapping[str, Mapping[str, str]]:
         result: dict[str, dict[str, str]] = {}
         with self._database.read() as db:
-            for row in db.execute("SELECT * FROM memory_files ORDER BY memory_id, path"):
-                result.setdefault(row["memory_id"], {})[row["path"]] = row["content_hash"]
+            for memory_id, name, state in db.execute(
+                f"SELECT * FROM {self._table} ORDER BY 1, 2"  # noqa: S608
+            ):
+                result.setdefault(memory_id, {})[name] = state
         return result

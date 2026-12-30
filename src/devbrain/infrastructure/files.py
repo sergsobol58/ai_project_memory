@@ -22,7 +22,8 @@ class LocalProjectFiles:
         return None if data is None else hashlib.sha256(data).hexdigest()
 
     def mention(self, paths: Collection[str], text: str) -> bool:
-        return any(text.encode() in (self._read(path) or b"") for path in paths)
+        wanted = text.encode()
+        return any(wanted in (self._read(path) or b"").replace(b"\r\n", b"\n") for path in paths)
 
     def moved_to(self, path: str) -> str | None:
         current = path

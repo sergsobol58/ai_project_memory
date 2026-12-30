@@ -1,17 +1,19 @@
 """Keeps memory consistent: duplicates, contradictions, relationships, outdated knowledge."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from devbrain.application.memories import MemoryService, Strategy
 from devbrain.application.ports import (
     Clock,
-    FileTracker,
     MemoryFilter,
+    ProjectDependencies,
     ProjectFiles,
     Relationship,
     RelationshipRepository,
+    Tracker,
 )
 from devbrain.domain.claims import opposed
 from devbrain.domain.errors import ConfirmationRequiredError, ValidationError
@@ -21,6 +23,7 @@ from devbrain.domain.memory import (
     MemoryStatus,
     MemoryType,
     RelationType,
+    SourceType,
 )
 
 DUPLICATE_OVERLAP = 0.6
@@ -28,6 +31,7 @@ _NEIGHBOURS = 10
 _SCAN = 100
 _WORD = re.compile(r"\w{3,}|\d+")
 _STEM = 5
+_PACKAGE = re.compile(r"[\w@][\w./@-]*")
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,27 +60,42 @@ class ReviewService:
         self,
         memories: MemoryService,
         relationships: RelationshipRepository,
-        tracker: FileTracker,
+        hashes: Tracker,
+        versions: Tracker,
         files: ProjectFiles,
+        dependencies: ProjectDependencies,
         clock: Clock,
     ) -> None:
         self._memories = memories
         self._relationships = relationships
-        self._tracker = tracker
+        self._hashes = hashes
+        self._versions = versions
         self._files = files
+        self._dependencies = dependencies
         self._clock = clock
 
     def after_change(self, memory: Memory) -> Findings:
-        """Run after saving: remember file contents, and record contradictions for review."""
-        self.track_files(memory)
-        findings = self._compare(memory)
-        for pair in findings.conflicts:
-            self.relate(memory.id, pair.second.id, RelationType.CONTRADICTS)
-        return findings
+        """Run after saving: remember files and versions, and record contradictions.
 
-    def track_files(self, memory: Memory) -> None:
+        Verified knowledge makes unverified knowledge that contradicts it stale. Between equals
+        the user decides.
+        """
+        self.track(memory)
+        findings = self._compare(memory)
+        conflicts = []
+        for pair in findings.conflicts:
+            other, reason = pair.second, pair.reason
+            self.relate(memory.id, other.id, RelationType.CONTRADICTS)
+            if memory.verified and not other.verified and other.status is MemoryStatus.ACTIVE:
+                other = self._memories.mark_stale(other.id)
+                reason += "; now marked stale"
+            conflicts.append(Pair(memory, other, reason))
+        return Findings(findings.duplicates, conflicts)
+
+    def track(self, memory: Memory) -> None:
         hashes = {path: self._files.fingerprint(path) for path in memory.related_files}
-        self._tracker.store(memory.id, {path: h for path, h in hashes.items() if h})
+        self._hashes.store(memory.id, {path: h for path, h in hashes.items() if h})
+        self._versions.store(memory.id, _mentioned(memory, self._dependencies.versions()))
 
     def relate(self, source_id: str, target_id: str, kind: RelationType) -> None:
         if source_id == target_id:
@@ -129,40 +148,99 @@ class ReviewService:
         self.relate(new_id, old_id, RelationType.SUPERSEDES)
         return old
 
-    def check_files(self) -> list[Outdated]:
-        """Compare related files with their contents when the memory was last confirmed."""
+    def merge(self, kept_id: str, duplicate_id: str, *, confirmed: bool) -> Memory:
+        """Fold what a duplicate adds into another memory, and mark it as superseded.
+
+        The duplicate keeps its own text and source, and stays linked.
+        """
+        if not confirmed:
+            raise ConfirmationRequiredError("merging knowledge needs explicit confirmation")
+        if kept_id == duplicate_id:
+            raise ValidationError("a memory cannot be merged with itself")
+        kept, duplicate = self._memories.get(kept_id), self._memories.get(duplicate_id)
+        if not {kept.status, duplicate.status} <= CURRENT_STATUSES:
+            raise ValidationError("only current memories can be merged")
+        if duplicate.verified and not kept.verified:
+            raise ValidationError("the other one is verified; keep that one instead")
+        if reason := _contradiction(kept, duplicate):
+            raise ValidationError(f"these contradict each other ({reason}); use supersede")
+        changes: dict[str, Any] = {}
+        for name in ("tags", "related_files", "related_symbols"):
+            both = tuple(dict.fromkeys((*getattr(kept, name), *getattr(duplicate, name))))
+            changes[name] = both
+        for name in ("reason", "scope", "source_reference"):
+            changes[name] = getattr(kept, name) or getattr(duplicate, name)
+        changes["importance"] = max(kept.importance, duplicate.importance)
+        changes["details"] = {**duplicate.details, **kept.details}
+        changes = {name: value for name, value in changes.items() if value != getattr(kept, name)}
+        merged = kept
+        if changes:
+            merged = self._memories.update(kept_id, changes, kept.version, confirmed=True).memory
+            if kept.verified and kept.status is MemoryStatus.ACTIVE:
+                merged = self._memories.verify(kept_id)
+        self.supersede(duplicate_id, kept_id, confirmed=True)
+        self.track(merged)
+        return merged
+
+    def check(self) -> list[Outdated]:
+        """Compare with the files and versions from when each memory was last confirmed."""
+        hashes, versions = self._hashes.all(), self._versions.all()
+        locked = self._dependencies.versions() if versions else {}
         results = []
-        for memory_id, hashes in self._tracker.all().items():
+        for memory_id in dict.fromkeys([*hashes, *versions]):
             memory = self._memories.get(memory_id)
             if memory.status is not MemoryStatus.ACTIVE:
                 continue
-            missing, moved, changed, present = [], [], [], []
-            for path, known in hashes.items():
-                actual = path if self._files.fingerprint(path) else self._files.moved_to(path)
-                if actual is None:
-                    missing.append(path)
-                    continue
-                present.append(actual)
-                if actual != path:
-                    moved.append(f"{path} -> {actual}")
-                if self._files.fingerprint(actual) != known:
-                    changed.append(actual)
-            if missing:
-                reason, mark = f"file is gone: {', '.join(missing)}", True
-            elif changed:
-                lost = [s for s in memory.related_symbols if not self._files.mention(present, s)]
-                reason = f"file changed: {', '.join(changed)}"
-                if lost:
-                    reason += f"; symbol is gone: {', '.join(lost)}"
-                # If every named symbol survived, the change need not concern the memory.
-                mark = bool(lost) or not memory.related_symbols
-            elif moved:
-                reason, mark = f"file moved: {', '.join(moved)}", False
-            else:
+            found = (
+                self._file_change(memory, hashes.get(memory_id, {})),
+                _version_change(versions.get(memory_id, {}), locked),
+            )
+            changes = [change for change in found if change]
+            if not changes:
                 continue
+            mark = any(marks for _, marks in changes)
             if mark:
                 memory = self._memories.mark_stale(memory_id)
-            results.append(Outdated(memory, reason, mark))
+            results.append(Outdated(memory, "; ".join(reason for reason, _ in changes), mark))
+        return results + self._expire()
+
+    def _file_change(self, memory: Memory, hashes: Mapping[str, str]) -> tuple[str, bool] | None:
+        """What happened to related files, and whether that makes the memory doubtful."""
+        missing, moved, changed, present = [], [], [], []
+        for path, known in hashes.items():
+            actual = path if self._files.fingerprint(path) else self._files.moved_to(path)
+            if actual is None:
+                missing.append(path)
+                continue
+            present.append(actual)
+            if actual != path:
+                moved.append(f"{path} -> {actual}")
+            if self._files.fingerprint(actual) != known:
+                changed.append(actual)
+        if missing:
+            return f"file is gone: {', '.join(missing)}", True
+        if changed:
+            documented = memory.source_type is SourceType.PROJECT_DOCUMENTATION
+            if documented and self._files.mention(present, memory.content):
+                return None  # another part of the document changed
+            lost = [s for s in memory.related_symbols if not self._files.mention(present, s)]
+            reason = f"file changed: {', '.join(changed)}"
+            if lost:
+                reason += f"; symbol is gone: {', '.join(lost)}"
+            # If every named symbol survived, the change need not concern the memory.
+            return reason, bool(lost) or not memory.related_symbols
+        return (f"file moved: {', '.join(moved)}", False) if moved else None
+
+    def _expire(self) -> list[Outdated]:
+        """Past its date, active knowledge becomes stale and an unreviewed candidate is archived."""
+        statuses = (MemoryStatus.ACTIVE, MemoryStatus.CANDIDATE)
+        where = MemoryFilter(statuses=statuses, expired_at=self._clock.now())
+        results = []
+        for memory in self._memories.matching(where):
+            active = memory.status is MemoryStatus.ACTIVE
+            change = self._memories.mark_stale if active else self._memories.archive
+            reason = f"expired on {memory.expires_at:%Y-%m-%d}"
+            results.append(Outdated(change(memory.id), reason, True))
         return results
 
     def _scan(self, kind: str) -> list[Pair]:
@@ -181,16 +259,9 @@ class ReviewService:
             other = hit.memory
             if other.id == memory.id:
                 continue
-            if topics := opposed(text, _text(other)):
-                reason = f"opposite statements about {', '.join(sorted(topics))}"
+            if reason := _contradiction(memory, other):
                 conflicts.append(Pair(memory, other, reason))
-                continue
-            overlap, numbers = _alike(memory, other)
-            if overlap < DUPLICATE_OVERLAP:
-                continue
-            if numbers and MemoryType.EPISODIC not in (memory.type, other.type):
-                conflicts.append(Pair(memory, other, f"same statement, but {numbers}"))
-            else:
+            elif (overlap := _alike(memory, other)[0]) >= DUPLICATE_OVERLAP:
                 duplicates.append(Pair(memory, other, f"{overlap:.0%} of the words are shared"))
         return Findings(duplicates, conflicts)
 
@@ -201,6 +272,44 @@ def _text(memory: Memory) -> str:
 
 def _key(pair: Pair) -> frozenset[str]:
     return frozenset({pair.first.id, pair.second.id})
+
+
+def _contradiction(first: Memory, second: Memory) -> str:
+    """Why two memories seem to contradict each other, or nothing."""
+    if topics := opposed(_text(first), _text(second)):
+        return f"opposite statements about {', '.join(sorted(topics))}"
+    overlap, numbers = _alike(first, second)
+    if overlap >= DUPLICATE_OVERLAP and MemoryType.EPISODIC not in (first.type, second.type):
+        return f"same statement, but {numbers}" if numbers else ""
+    return ""
+
+
+def _mentioned(memory: Memory, versions: Mapping[str, str]) -> dict[str, str]:
+    """The dependencies a memory speaks about."""
+    text = " ".join((_text(memory), memory.reason, *memory.related_symbols)).lower()
+    names = {name.rstrip("./-").replace("_", "-") for name in _PACKAGE.findall(text)}
+    return {name: version for name, version in versions.items() if name in names}
+
+
+def _version_change(known: Mapping[str, str], locked: Mapping[str, str]) -> tuple[str, bool] | None:
+    """Only removed dependencies and versions that may break something count."""
+    if not known or not locked:  # without a lock file nothing can be said
+        return None
+    gone = [name for name in known if name not in locked]
+    changed = [
+        f"{name} {old} -> {locked[name]}"
+        for name, old in known.items()
+        if name in locked and _breaking(old) != _breaking(locked[name])
+    ]
+    reasons = [f"dependency is gone: {', '.join(gone)}"] if gone else []
+    reasons += [f"dependency changed: {', '.join(changed)}"] if changed else []
+    return ("; ".join(reasons), True) if reasons else None
+
+
+def _breaking(version: str) -> list[str]:
+    """The part of a version that changes when compatibility breaks: 2 of 2.4, but 0.4 of 0.4.1."""
+    numbers = re.findall(r"\d+", version)
+    return numbers[:2] if numbers[:1] == ["0"] else numbers[:1]
 
 
 def _alike(first: Memory, second: Memory) -> tuple[float, str]:
