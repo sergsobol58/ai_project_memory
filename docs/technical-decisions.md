@@ -26,6 +26,7 @@ Facts below were checked on 2026-12-30 on macOS 26 (Intel x86_64), Python 3.12.1
 | 20 | Dependencies are matched by name in the text, direct ones only, breaking versions only | Works without asking anybody to list them; few false alarms | A field that people forget to fill |
 | 21 | Retention rules only in the user's own settings file | They erase data; a cloned repository must not decide that | Per project |
 | 22 | Unverified knowledge is labelled with its branch, not hidden | Hiding would lose finished work after a merge | Separate memory per branch |
+| 23 | `review` confirms the version that was shown, and indents the text of a memory below its status | An agent may change a memory while it is read, or write text that looks like a status line | Trust the current content |
 
 ## Platform findings
 

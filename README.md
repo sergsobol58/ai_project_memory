@@ -89,7 +89,7 @@ General facts (type `semantic`, the default of `remember`) are found by search b
 session start; use `--type decision` or `--type constraint` for what every session must know.
 The two latest session summaries are given even though they are unverified.
 
-Confirm a memory with `devbrain verify <id>` when it matters. Then it:
+Confirm what matters with `devbrain review`, or one memory with `devbrain verify <id>`. Then it:
 
 - is given at session start and ranks higher
 - can no longer be changed by agents over MCP
@@ -133,15 +133,27 @@ another branch does not make good knowledge look outdated.
 ### What you do now and then
 
 ```bash
-devbrain list --status candidate   # what agents concluded and nobody confirmed
-devbrain show <id>                 # read one in full
-devbrain verify <id>               # correct: confirm it
-devbrain archive <id>              # not useful: hide it
-devbrain conflicts                 # statements that contradict each other
-devbrain stale --check             # what the code has outgrown
+devbrain stale --check   # find what the code has outgrown
+devbrain review          # decide on everything unconfirmed, one by one
+devbrain conflicts       # confirmed statements that contradict each other
 ```
 
-In Claude Code, `/memory-review` goes through the same list with you and suggests what to do.
+`review` shows each memory with its source and what it contradicts, and asks:
+
+```text
+[1/3] Cache session tokens in memory
+  decision | candidate | unverified | agent_generated | v1
+  Cache session tokens in memory
+  Reason: The keychain is slow
+  ID: 7f57c105-e032-45b7-a674-1e86291866f4
+[v]erify, [a]rchive, [s]kip, [q]uit:
+```
+
+Outdated memories come first, then unverified ones that agents get at session start, then their
+own conclusions. Enter skips. Each answer is saved at once, so you can stop at any time. If an agent
+changes a memory while you read it, nothing is confirmed and you see the new text.
+
+In Claude Code, `/memory-review` checks the same memories against the code and suggests what to do.
 If you never do any of this, the memory still works, but agents see more unconfirmed statements.
 
 ## Semantic search (optional)
@@ -166,6 +178,7 @@ The MCP server then uses hybrid search by itself; `devbrain search` stays on key
 | `remember`, `update`, `verify` | Save, change, confirm |
 | `search`, `recall`, `list`, `show` | Find and read; `show --history` lists versions |
 | `context` | What an agent would receive for a task |
+| `review` | Decide on unconfirmed memories one by one |
 | `conflicts`, `duplicates`, `stale --check` | Find knowledge that needs review |
 | `supersede`, `merge`, `link` | Replace a memory, fold in a duplicate, or relate two |
 | `extract` | Preview or save candidates from documents and commits |

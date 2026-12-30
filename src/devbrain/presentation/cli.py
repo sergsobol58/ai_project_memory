@@ -17,7 +17,6 @@ from devbrain.bootstrap import Application, Workspace, default_home
 from devbrain.domain.errors import ValidationError
 from devbrain.domain.memory import (
     CURRENT_STATUSES,
-    Memory,
     MemoryStatus,
     MemoryType,
     RelationType,
@@ -35,12 +34,14 @@ from devbrain.presentation.cli_data import (
     restore,
     stats,
 )
+from devbrain.presentation.cli_review import review
 from devbrain.presentation.cli_worker import background_worker, config, jobs, scan, worker
 from devbrain.presentation.state import State
 from devbrain.presentation.views import (
     context_view,
     hit_view,
     memory_preview,
+    memory_text,
     memory_view,
     pair_view,
 )
@@ -53,7 +54,7 @@ app = typer.Typer(
 )
 app.add_typer(integrations_app, name="integrations")
 _COMMANDS: tuple[Callable[..., None], ...] = (
-    *(hook, scan, worker, jobs, config),
+    *(review, hook, scan, worker, jobs, config),
     *(backup, restore, export, reindex, stats, doctor, cleanup),
 )
 for command in _COMMANDS:
@@ -243,7 +244,7 @@ def recall(ctx: typer.Context, topic: str) -> None:
     """Show what is known about a topic, with content and sources."""
     state: State = ctx.obj
     hits = state.open().memories.search(topic, limit=5, strategy=Strategy.KEYWORD).hits
-    blocks = [_describe(hit.memory) for hit in hits]
+    blocks = [memory_text(hit.memory) for hit in hits]
     state.emit([memory_view(h.memory) for h in hits], "\n\n".join(blocks) or "Nothing found.")
 
 
@@ -292,7 +293,7 @@ def show(
     state: State = ctx.obj
     memories = state.open().memories
     memory = memories.get(memory_id)
-    data, text = memory_view(memory), _describe(memory)
+    data, text = memory_view(memory), memory_text(memory)
     if history:
         records = memories.history(memory_id)
         data["history"] = [
@@ -536,26 +537,3 @@ def _title_from(content: str) -> str:
 def _warn_redactions(count: int) -> None:
     if count:
         typer.echo(f"Warning: {count} secret(s) were removed before saving.", err=True)
-
-
-def _describe(memory: Memory) -> str:
-    trust = "verified" if memory.verified else "unverified"
-    lines = [
-        memory.title,
-        f"  {memory.type} | {memory.status} | {trust} | {memory.source_type} | v{memory.version}",
-        f"  {memory.content}",
-    ]
-    if memory.reason:
-        lines.append(f"  Reason: {memory.reason}")
-    for key, value in memory.details.items():
-        lines.append(f"  {key}: {'; '.join(value) if isinstance(value, list) else value}")
-    if memory.related_files:
-        lines.append(f"  Files: {', '.join(memory.related_files)}")
-    if memory.source_reference:
-        lines.append(f"  Source: {memory.source_reference}")
-    if memory.branch:
-        lines.append(f"  Branch: {memory.branch}")
-    if memory.expires_at:
-        lines.append(f"  Expires: {memory.expires_at.astimezone():%Y-%m-%d}")
-    lines.append(f"  ID: {memory.id}")
-    return "\n".join(lines)

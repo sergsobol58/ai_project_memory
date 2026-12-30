@@ -22,6 +22,7 @@ $ devbrain [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
+* `review`: Go through unconfirmed memories one by...
 * `hook`: Called by agents: prints project context...
 * `scan`: Read changed project documents and save...
 * `worker`: Keep memory up to date in the background...
@@ -58,6 +59,25 @@ $ devbrain [OPTIONS] COMMAND [ARGS]...
 * `stale`: List possibly outdated memories.
 * `extract`: Find knowledge in documents and commits.
 * `integrations`: Connect coding agents to this project.
+
+## `devbrain review`
+
+Go through unconfirmed memories one by one: verify, archive or skip each.
+
+Stale memories come first, then unverified active ones, then candidates. Session summaries
+are left out unless you ask with `--type episodic`. Without a terminal, and with --json,
+this only lists what waits.
+
+**Usage**:
+
+```console
+$ devbrain review [OPTIONS]
+```
+
+**Options**:
+
+* `-t, --type <list[project|architecture|decision|constraint|semantic|episodic|procedure|error|preference|rejected_solution]>`
+* `--help`: Show this message and exit.
 
 ## `devbrain hook`
 

@@ -148,6 +148,12 @@ class Memory:
         if not 0 <= self.importance <= 1:
             raise ValidationError("importance must be between 0 and 1")
 
+    @property
+    def needs_review(self) -> bool:
+        """Whether the user has not confirmed it, or something it relies on has changed."""
+        unconfirmed = not self.verified or self.status is MemoryStatus.STALE
+        return unconfirmed and self.status in CURRENT_STATUSES
+
     def edit(self, changes: Mapping[str, Any], now: datetime, *, confirmed: bool) -> "Memory":
         """Return the next version. Editing verified knowledge needs confirmation."""
         if unknown := set(changes) - EDITABLE_FIELDS:

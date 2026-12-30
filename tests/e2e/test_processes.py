@@ -232,3 +232,34 @@ def test_upkeep_commands(project: Path) -> None:
     assert "Nothing to clean up" in cli(project, "cleanup")
     assert "--commits" in cli(project, "extract", code=1)
     assert "Nothing found" in cli(project, "extract", "--commits", "5")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a pseudo-terminal")
+def test_review_in_a_terminal(project: Path) -> None:
+    import pty
+
+    for text in ("Use Redis for sessions", "Prefer actors", "Colours follow the theme"):
+        cli(project, "remember", text, "--source", "agent_generated")
+    listed = json.loads(cli(project, "--json", "review"))
+    assert len(listed) == 3
+    assert listed[0]["id"] in cli(project, "review")
+
+    keyboard, terminal = pty.openpty()
+    try:
+        os.write(keyboard, b"v\na\n\n")
+        result = subprocess.run(
+            [COMMAND, "-C", str(project), "review"],
+            stdin=terminal,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    finally:
+        os.close(keyboard)
+        os.close(terminal)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "1 verified, 1 archived, 1 left"
+    assert "[3/3]" in result.stderr
+    assert [item["id"] for item in json.loads(cli(project, "--json", "review"))] == [
+        listed[2]["id"]
+    ]

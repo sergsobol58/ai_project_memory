@@ -234,11 +234,7 @@ class MemoryService:
         confirmed: bool = False,
     ) -> Saved:
         current = self.get(memory_id)
-        if current.version != expected_version:
-            raise VersionConflictError(
-                f"memory {memory_id} is at version {current.version}, not {expected_version}; "
-                "read it again and retry"
-            )
+        _check_version(current, expected_version)
         cleaned, redactions = self._clean(
             {k: _unique(v) if isinstance(v, list | tuple) else v for k, v in changes.items()}
         )
@@ -248,13 +244,18 @@ class MemoryService:
         self._repository.save(edited, "updated")
         return Saved(edited, redactions)
 
-    def verify(self, memory_id: str) -> Memory:
-        verified = self.get(memory_id).verify(self._clock.now())
+    def verify(self, memory_id: str, expected_version: int | None = None) -> Memory:
+        """Give the version that the user has read, so that nothing else gets confirmed."""
+        current = self.get(memory_id)
+        _check_version(current, expected_version)
+        verified = current.verify(self._clock.now())
         self._repository.save(verified, "verified")
         return verified
 
-    def archive(self, memory_id: str, *, confirmed: bool = False) -> Memory:
-        return self._move(memory_id, MemoryStatus.ARCHIVED, confirmed)
+    def archive(
+        self, memory_id: str, expected_version: int | None = None, *, confirmed: bool = False
+    ) -> Memory:
+        return self._move(memory_id, MemoryStatus.ARCHIVED, confirmed, expected_version)
 
     def delete(self, memory_id: str, *, confirmed: bool = False) -> Memory:
         """Hide a memory but keep its history."""
@@ -399,8 +400,16 @@ class MemoryService:
         self._repository.add(adopted, "imported")
         return adopted
 
-    def _move(self, memory_id: str, status: MemoryStatus, confirmed: bool) -> Memory:
-        moved = self.get(memory_id).move_to(status, self._clock.now(), confirmed=confirmed)
+    def _move(
+        self,
+        memory_id: str,
+        status: MemoryStatus,
+        confirmed: bool,
+        expected_version: int | None = None,
+    ) -> Memory:
+        current = self.get(memory_id)
+        _check_version(current, expected_version)
+        moved = current.move_to(status, self._clock.now(), confirmed=confirmed)
         self._repository.save(moved, status.value)
         return moved
 
@@ -424,6 +433,14 @@ class MemoryService:
 
 def _unique(items: Sequence[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(item.strip() for item in items))
+
+
+def _check_version(current: Memory, expected: int | None) -> None:
+    if expected is not None and current.version != expected:
+        raise VersionConflictError(
+            f"memory {current.id} is at version {current.version}, not {expected}; "
+            "read it again and retry"
+        )
 
 
 def _check_expiry(expires_at: datetime | None, now: datetime) -> None:

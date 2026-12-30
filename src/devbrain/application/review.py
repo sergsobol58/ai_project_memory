@@ -1,7 +1,7 @@
 """Keeps memory consistent: duplicates, contradictions, relationships, outdated knowledge."""
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -81,7 +81,7 @@ class ReviewService:
         the user decides.
         """
         self.track(memory)
-        findings = self._compare(memory)
+        findings = self.compare(memory)
         conflicts = []
         for pair in findings.conflicts:
             other, reason = pair.second, pair.reason
@@ -122,6 +122,21 @@ class ReviewService:
                         found.append((relation, self._memories.get(other)))
             frontier = following
         return found
+
+    def unconfirmed(self, types: Collection[MemoryType] = ()) -> list[Memory]:
+        """What waits for the user, most urgent first.
+
+        Stale knowledge was trusted before, and active knowledge reaches agents unasked. Session
+        summaries only record what happened, so they are left out unless asked for.
+        """
+        wanted = types or [kind for kind in MemoryType if kind is not MemoryType.EPISODIC]
+        order = (MemoryStatus.STALE, MemoryStatus.ACTIVE, MemoryStatus.CANDIDATE)
+        found = [
+            memory
+            for status in order
+            for memory in self._memories.matching(MemoryFilter(wanted, (status,)))
+        ]
+        return [memory for memory in found if memory.needs_review]
 
     def duplicates(self) -> list[Pair]:
         return self._scan("duplicates")
@@ -246,11 +261,12 @@ class ReviewService:
     def _scan(self, kind: str) -> list[Pair]:
         pairs: dict[frozenset[str], Pair] = {}
         for memory in self._memories.find(MemoryFilter(), _SCAN):
-            for pair in getattr(self._compare(memory), kind):
+            for pair in getattr(self.compare(memory), kind):
                 pairs.setdefault(_key(pair), pair)
         return list(pairs.values())
 
-    def _compare(self, memory: Memory) -> Findings:
+    def compare(self, memory: Memory) -> Findings:
+        """Find similar and contradicting memories, without changing anything."""
         duplicates, conflicts = [], []
         text = _text(memory)
         # Keywords only: saving from the command line must not wait for a model to load.

@@ -1,4 +1,4 @@
-"""Plain data shared by the CLI's JSON output and the MCP tools."""
+"""Memories as plain data for JSON and MCP, and as text for the terminal."""
 
 from typing import Any
 
@@ -82,3 +82,33 @@ def context_view(context: ProjectContext) -> dict[str, Any]:
         "memory_ids": list(context.memory_ids),
         "omitted": context.omitted,
     }
+
+
+def memory_text(memory: Memory) -> str:
+    """For reading in a terminal. Only DevBrain's own lines have the smallest indent."""
+    trust = "verified" if memory.verified else "unverified"
+    lines = [
+        _indented(memory.title),
+        f"  {memory.type} | {memory.status} | {trust} | {memory.source_type} | v{memory.version}",
+        f"  {_indented(memory.content)}",
+    ]
+    if memory.reason:
+        lines.append(f"  Reason: {_indented(memory.reason)}")
+    for key, value in memory.details.items():
+        text = "; ".join(value) if isinstance(value, list) else str(value)
+        lines.append(f"  {_indented(key)}: {_indented(text)}")
+    if memory.related_files:
+        lines.append(f"  Files: {_indented(', '.join(memory.related_files))}")
+    if memory.source_reference:
+        lines.append(f"  Source: {_indented(memory.source_reference)}")
+    if memory.branch:
+        lines.append(f"  Branch: {memory.branch}")
+    if memory.expires_at:
+        lines.append(f"  Expires: {memory.expires_at.astimezone():%Y-%m-%d}")
+    lines.append(f"  ID: {memory.id}")
+    return "\n".join(lines)
+
+
+def _indented(text: str) -> str:
+    """Further lines go deeper, so that no memory can imitate a line such as its own status."""
+    return "\n      ".join(text.splitlines())
