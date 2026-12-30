@@ -1,0 +1,314 @@
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+from uuid import uuid4
+
+from devbrain.application.ports import (
+    Clock,
+    MemoryFilter,
+    MemoryRepository,
+    Redactor,
+    TextMatch,
+    VersionRecord,
+)
+from devbrain.application.semantic import SemanticSearch
+from devbrain.domain.errors import (
+    ConfirmationRequiredError,
+    EmbeddingsUnavailableError,
+    NotFoundError,
+    ValidationError,
+    VersionConflictError,
+)
+from devbrain.domain.memory import (
+    Memory,
+    MemoryStatus,
+    MemoryType,
+    SourceType,
+    initial_status,
+)
+
+MAX_LIMIT = 100
+_CANDIDATE_POOL = 100
+
+_TRUST: Mapping[SourceType, float] = {
+    SourceType.USER_CONFIRMED: 0.8,
+    SourceType.PROJECT_DOCUMENTATION: 0.7,
+    SourceType.SOURCE_DERIVED: 0.5,
+    SourceType.AGENT_GENERATED: 0.2,
+    SourceType.UNVERIFIED_ASSUMPTION: 0.0,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class NewMemory:
+    title: str
+    content: str
+    type: MemoryType = MemoryType.SEMANTIC
+    source_type: SourceType = SourceType.AGENT_GENERATED
+    reason: str = ""
+    scope: str = ""
+    tags: Sequence[str] = ()
+    related_files: Sequence[str] = ()
+    related_symbols: Sequence[str] = ()
+    source_reference: str = ""
+    importance: float = 0.5
+    details: Mapping[str, Any] = field(default_factory=dict)
+    candidate: bool = False
+    """Wait for review even if the source is normally trusted."""
+
+
+@dataclass(frozen=True, slots=True)
+class Saved:
+    memory: Memory
+    redactions: int
+
+
+@dataclass(frozen=True, slots=True)
+class RankingWeights:
+    relevance: float = 0.7
+    trust: float = 0.15
+    importance: float = 0.1
+    recency: float = 0.05
+    recency_half_life_days: float = 180
+
+
+@dataclass(frozen=True, slots=True)
+class SearchHit:
+    memory: Memory
+    score: float
+    parts: Mapping[str, float]
+    """How the score was built, for debug output."""
+
+
+class Strategy(StrEnum):
+    KEYWORD = "keyword"
+    SEMANTIC = "semantic"
+    HYBRID = "hybrid"
+
+
+@dataclass(frozen=True, slots=True)
+class SearchResult:
+    hits: list[SearchHit]
+    strategy: Strategy
+    """What was really used: hybrid falls back to keyword without embeddings."""
+
+
+def fuse(lists: Sequence[Sequence[TextMatch]], k: int = 60) -> list[TextMatch]:
+    """Reciprocal Rank Fusion: uses positions, as BM25 and cosine scales do not compare."""
+    scores: dict[str, float] = {}
+    memories: dict[str, Memory] = {}
+    for matches in lists:
+        for position, match in enumerate(matches, start=1):
+            memories[match.memory.id] = match.memory
+            scores[match.memory.id] = scores.get(match.memory.id, 0) + 1 / (k + position)
+    ordered = sorted(scores, key=lambda memory_id: (-scores[memory_id], memory_id))
+    return [TextMatch(memories[memory_id], scores[memory_id]) for memory_id in ordered]
+
+
+def rank(matches: Sequence[TextMatch], now: datetime, weights: RankingWeights) -> list[SearchHit]:
+    """Blend text relevance with trust. How often a memory is read plays no part."""
+    best = max((m.score for m in matches), default=0) or 1
+    hits = []
+    for match in matches:
+        memory = match.memory
+        age_days = max((now - memory.updated_at).total_seconds() / 86400, 0)
+        parts = {
+            "relevance": weights.relevance * match.score / best,
+            "trust": weights.trust * (1.0 if memory.verified else _TRUST[memory.source_type]),
+            "importance": weights.importance * memory.importance,
+            "recency": weights.recency * 0.5 ** (age_days / weights.recency_half_life_days),
+        }
+        if memory.status is MemoryStatus.STALE:
+            parts["stale"] = -0.2
+        hits.append(SearchHit(memory, sum(parts.values()), parts))
+    return sorted(hits, key=lambda h: (-h.score, h.memory.id))
+
+
+class MemoryService:
+    """Use cases for the memories of one project."""
+
+    def __init__(
+        self,
+        project_id: str,
+        repository: MemoryRepository,
+        redactor: Redactor,
+        clock: Clock,
+        weights: RankingWeights | None = None,
+        semantic: SemanticSearch | None = None,
+    ) -> None:
+        self._project_id = project_id
+        self._repository = repository
+        self._redactor = redactor
+        self._clock = clock
+        self._weights = weights or RankingWeights()
+        self._semantic = semantic
+
+    def remember(self, new: NewMemory, *, verified: bool = False) -> Saved:
+        """`verified` is only for callers acting directly for a person."""
+        if verified and new.source_type is not SourceType.USER_CONFIRMED:
+            raise ValidationError("only user-confirmed knowledge can be saved as verified")
+        fields, redactions = self._clean(
+            {
+                "title": new.title.strip(),
+                "content": new.content.strip(),
+                "reason": new.reason,
+                "scope": new.scope,
+                "tags": _unique(new.tags),
+                "related_files": _unique(new.related_files),
+                "related_symbols": _unique(new.related_symbols),
+                "source_reference": new.source_reference,
+                "details": dict(new.details),
+            }
+        )
+        now = self._clock.now()
+        memory = Memory(
+            id=str(uuid4()),
+            project_id=self._project_id,
+            type=new.type,
+            source_type=new.source_type,
+            status=MemoryStatus.CANDIDATE if new.candidate else initial_status(new.source_type),
+            created_at=now,
+            updated_at=now,
+            importance=new.importance,
+            verified=verified,
+            last_validated_at=now if verified else None,
+            **fields,
+        )
+        self._repository.add(memory)
+        return Saved(memory, redactions)
+
+    def contains(self, new: NewMemory) -> bool:
+        """Whether a memory in any state, even a deleted one, already has this exact text."""
+        fields, _ = self._clean({"title": new.title.strip(), "content": new.content.strip()})
+        where = MemoryFilter(statuses=tuple(MemoryStatus))
+        matches = self._repository.search_text(new.title, where, _CANDIDATE_POOL)
+        return any(
+            (m.memory.title, m.memory.content) == (fields["title"], fields["content"])
+            for m in matches
+        )
+
+    def get(self, memory_id: str) -> Memory:
+        memory = self._repository.get(memory_id)
+        if memory is None:
+            raise NotFoundError(f"no memory with id {memory_id} in this project")
+        return memory
+
+    def update(
+        self,
+        memory_id: str,
+        changes: Mapping[str, Any],
+        expected_version: int,
+        *,
+        confirmed: bool = False,
+    ) -> Saved:
+        current = self.get(memory_id)
+        if current.version != expected_version:
+            raise VersionConflictError(
+                f"memory {memory_id} is at version {current.version}, not {expected_version}; "
+                "read it again and retry"
+            )
+        cleaned, redactions = self._clean(
+            {k: _unique(v) if isinstance(v, list | tuple) else v for k, v in changes.items()}
+        )
+        edited = current.edit(cleaned, self._clock.now(), confirmed=confirmed)
+        self._repository.save(edited, "updated")
+        return Saved(edited, redactions)
+
+    def verify(self, memory_id: str) -> Memory:
+        verified = self.get(memory_id).verify(self._clock.now())
+        self._repository.save(verified, "verified")
+        return verified
+
+    def archive(self, memory_id: str, *, confirmed: bool = False) -> Memory:
+        return self._move(memory_id, MemoryStatus.ARCHIVED, confirmed)
+
+    def delete(self, memory_id: str, *, confirmed: bool = False) -> Memory:
+        """Hide a memory but keep its history."""
+        return self._move(memory_id, MemoryStatus.DELETED, confirmed)
+
+    def supersede(self, memory_id: str, *, confirmed: bool = False) -> Memory:
+        return self._move(memory_id, MemoryStatus.SUPERSEDED, confirmed)
+
+    def mark_stale(self, memory_id: str) -> Memory:
+        """Flag for review. Needs no confirmation: nothing is lost, and verifying undoes it."""
+        return self._move(memory_id, MemoryStatus.STALE, True)
+
+    def purge(self, memory_id: str, *, confirmed: bool = False) -> None:
+        """Erase a memory and its history."""
+        self.get(memory_id)
+        if not confirmed:
+            raise ConfirmationRequiredError("permanent deletion needs explicit confirmation")
+        self._repository.purge(memory_id)
+
+    def find(self, where: MemoryFilter | None = None, limit: int = 20) -> Sequence[Memory]:
+        return self._repository.find(where or MemoryFilter(), _checked_limit(limit))
+
+    def search(
+        self,
+        query: str,
+        where: MemoryFilter | None = None,
+        limit: int = 10,
+        strategy: Strategy = Strategy.HYBRID,
+    ) -> SearchResult:
+        limit = _checked_limit(limit)
+        where = where or MemoryFilter()
+        semantic = self._semantic if self._semantic and self._semantic.available() else None
+        if strategy is Strategy.HYBRID and semantic is None:
+            strategy = Strategy.KEYWORD
+        found: list[Sequence[TextMatch]] = []
+        if strategy is not Strategy.SEMANTIC:
+            found.append(self._repository.search_text(query, where, _CANDIDATE_POOL))
+        if strategy is not Strategy.KEYWORD:
+            if semantic is None:
+                raise EmbeddingsUnavailableError(
+                    "semantic search is not set up; run `devbrain index` for instructions"
+                )
+            found.append(semantic.search(query, where, _CANDIDATE_POOL))
+        matches = fuse(found) if strategy is Strategy.HYBRID else found[0]
+        return SearchResult(rank(matches, self._clock.now(), self._weights)[:limit], strategy)
+
+    def find_by_reference(
+        self, files: Collection[str], symbols: Collection[str], limit: int = 20
+    ) -> Sequence[Memory]:
+        return self._repository.find_by_reference(files, symbols, _checked_limit(limit))
+
+    def history(self, memory_id: str) -> Sequence[VersionRecord]:
+        self.get(memory_id)
+        return self._repository.history(memory_id)
+
+    def count_by_status(self) -> dict[str, int]:
+        return self._repository.count_by_status()
+
+    def _move(self, memory_id: str, status: MemoryStatus, confirmed: bool) -> Memory:
+        moved = self.get(memory_id).move_to(status, self._clock.now(), confirmed=confirmed)
+        self._repository.save(moved, status.value)
+        return moved
+
+    def _clean(self, fields: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
+        removed = 0
+
+        def clean(value: Any) -> Any:
+            nonlocal removed
+            if isinstance(value, str):
+                text, count = self._redactor.redact(value)
+                removed += count
+                return text
+            if isinstance(value, Mapping):
+                return {key: clean(item) for key, item in value.items()}
+            if isinstance(value, list | tuple):
+                return type(value)(clean(item) for item in value)
+            return value
+
+        return {key: clean(value) for key, value in fields.items()}, removed
+
+
+def _unique(items: Sequence[str]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(item.strip() for item in items))
+
+
+def _checked_limit(limit: int) -> int:
+    if not 1 <= limit <= MAX_LIMIT:
+        raise ValidationError(f"limit must be between 1 and {MAX_LIMIT}")
+    return limit

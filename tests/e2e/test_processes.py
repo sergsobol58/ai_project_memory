@@ -1,0 +1,113 @@
+"""Real processes: the installed command, and MCP clients over stdio."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+from mcp import Client, StdioServerParameters
+
+COMMAND = str(Path(sys.executable).with_name("devbrain"))
+
+
+def cli(directory: Path, *args: str, code: int = 0) -> str:
+    result = subprocess.run(
+        [COMMAND, "-C", str(directory), *args],
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=30,
+    )
+    assert result.returncode == code, result.stderr
+    return result.stdout if code == 0 else result.stderr
+
+
+def server(directory: Path) -> StdioServerParameters:
+    env = {"DEVBRAIN_HOME": os.environ["DEVBRAIN_HOME"], "PATH": os.environ["PATH"]}
+    return StdioServerParameters(command=COMMAND, args=["-C", str(directory), "serve"], env=env)
+
+
+async def call(client: Client, tool: str, **arguments: Any) -> dict[str, Any]:
+    result = await client.call_tool(tool, arguments)
+    assert not result.is_error, result.content
+    return dict(result.structured_content or {})
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    directory = tmp_path / "project"
+    directory.mkdir()
+    cli(directory, "init")
+    return directory
+
+
+async def test_decision_survives_a_server_restart(project: Path) -> None:
+    async with Client(server(project)) as client:
+        saved = await call(
+            client, "save_decision", title="Navigation", decision="FlowStacks", reason="Flows"
+        )
+    async with Client(server(project)) as client:
+        found = await call(client, "get_decisions")
+    assert [item["id"] for item in found["results"]] == [saved["id"]]
+
+
+async def test_two_running_clients_share_knowledge(project: Path) -> None:
+    async with Client(server(project)) as first, Client(server(project)) as second:
+        saved = await call(first, "save_memory", title="Cache", content="Use Redis")
+        seen = await call(second, "get_memory", memory_id=saved["id"])
+        mine = await call(first, "get_memory", memory_id=saved["id"])
+    assert seen == mine
+    assert json.loads(cli(project, "--json", "search", "redis"))[0]["id"] == saved["id"]
+
+
+async def test_uninitialized_project_gives_advice_and_recovers(tmp_path: Path) -> None:
+    async with Client(server(tmp_path)) as client:
+        result = await client.call_tool("list_memories", {})
+        assert result.is_error
+        assert "devbrain init" in str(result.content)
+        cli(tmp_path, "init")
+        assert await call(client, "list_memories")
+
+
+def test_cli_life_of_a_memory(project: Path) -> None:
+    created = json.loads(cli(project, "--json", "remember", "Use MVVM", "--type", "architecture"))
+    memory_id = created["id"]
+    assert created["verified"]
+    assert "Use MVVM" in cli(project, "recall", "mvvm")
+    assert memory_id in cli(project, "list", "--type", "architecture")
+    assert "Use MVVM" in cli(project, "context", "mvvm screens", "--budget", "1000")
+    assert "--yes" in cli(project, "update", memory_id, "--content", "Use TCA", code=6)
+    cli(project, "update", memory_id, "--content", "Use TCA", "--yes")
+    cli(project, "verify", memory_id)
+    history = json.loads(cli(project, "--json", "show", memory_id, "--history"))["history"]
+    assert [item["change"] for item in history] == ["created", "updated", "verified"]
+    cli(project, "archive", memory_id, "--yes")
+    assert "Nothing found" in cli(project, "search", "tca")
+    assert "--yes" in cli(project, "delete", memory_id, "--permanent", code=6)
+    cli(project, "delete", memory_id, "--permanent", "--yes")
+    cli(project, "show", memory_id, code=4)
+
+
+def test_cli_exit_codes(project: Path, tmp_path: Path) -> None:
+    assert "devbrain init" in cli(tmp_path, "status", code=3)
+    cli(project, "remember", " ", code=1)
+    cli(project, "list", "--type", "nonsense", code=2)
+    assert json.loads(cli(project, "--json", "status"))["memories"] == {}
+    assert list(project.iterdir()) == []
+
+
+def test_cli_extract_previews_then_saves_once(project: Path) -> None:
+    document = project / "NOTES.md"
+    document.write_text("# App\n## Constraints\niOS 16\n")
+    assert "constraint" in cli(project, "extract", str(document))
+    assert "Nothing found" in cli(project, "list")
+    for _ in range(2):
+        cli(project, "extract", str(document), "--save")
+    [row] = json.loads(cli(project, "--json", "list"))
+    assert (row["status"], row["verified"]) == ("candidate", False)
+    cli(project, "verify", row["id"])
+    document.unlink()
+    assert row["id"] in cli(project, "stale", "--check")

@@ -1,0 +1,80 @@
+"""Plain data shared by the CLI's JSON output and the MCP tools."""
+
+from typing import Any
+
+from devbrain.application.context import ProjectContext
+from devbrain.application.memories import SearchHit
+from devbrain.application.review import Pair
+from devbrain.domain.memory import Memory
+
+_PREVIEW = 240
+
+
+def memory_view(memory: Memory) -> dict[str, Any]:
+    view: dict[str, Any] = {
+        "id": memory.id,
+        "type": memory.type.value,
+        "title": memory.title,
+        "content": memory.content,
+        "status": memory.status.value,
+        "verified": memory.verified,
+        "source_type": memory.source_type.value,
+        "version": memory.version,
+        "importance": memory.importance,
+        "created_at": memory.created_at.isoformat(),
+        "updated_at": memory.updated_at.isoformat(),
+    }
+    optional = {
+        "reason": memory.reason,
+        "scope": memory.scope,
+        "tags": list(memory.tags),
+        "related_files": list(memory.related_files),
+        "related_symbols": list(memory.related_symbols),
+        "source_reference": memory.source_reference,
+        "details": dict(memory.details),
+        "last_validated_at": memory.last_validated_at and memory.last_validated_at.isoformat(),
+    }
+    return view | {key: value for key, value in optional.items() if value}
+
+
+def memory_preview(memory: Memory) -> dict[str, Any]:
+    """A short form for lists, to save an agent's tokens."""
+    content = memory.content
+    preview: dict[str, Any] = {
+        "id": memory.id,
+        "type": memory.type.value,
+        "title": memory.title,
+        "content": content if len(content) <= _PREVIEW else content[:_PREVIEW].rstrip() + "...",
+        "status": memory.status.value,
+        "verified": memory.verified,
+        "source_type": memory.source_type.value,
+    }
+    if memory.source_reference:
+        preview["source_reference"] = memory.source_reference
+    return preview
+
+
+def hit_view(hit: SearchHit, *, explain: bool = False) -> dict[str, Any]:
+    view = memory_preview(hit.memory) | {"score": round(hit.score, 4)}
+    if explain:
+        view["score_parts"] = {name: round(value, 4) for name, value in hit.parts.items()}
+    return view
+
+
+def pair_view(pair: Pair) -> dict[str, Any]:
+    return {
+        "reason": pair.reason,
+        "first": memory_preview(pair.first),
+        "second": memory_preview(pair.second),
+    }
+
+
+def context_view(context: ProjectContext) -> dict[str, Any]:
+    return {
+        "markdown": context.markdown,
+        "tokens": context.tokens,
+        "tokens_are_exact": context.tokens_are_exact,
+        "token_budget": context.token_budget,
+        "memory_ids": list(context.memory_ids),
+        "omitted": context.omitted,
+    }

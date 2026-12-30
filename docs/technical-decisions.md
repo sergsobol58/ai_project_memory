@@ -1,0 +1,39 @@
+# Technical decisions
+
+Facts below were checked on 2026-12-30 on macOS 26 (Intel x86_64), Python 3.12.13.
+
+| # | Decision | Reason | Rejected |
+|---|---|---|---|
+| 1 | Official `mcp` SDK 2.x, `MCPServer` | v2 removed `mcp.server.fastmcp`; `MCPServer` is its successor | Separate `fastmcp` package: extra dependency |
+| 2 | Standard-library `sqlite3` | Core features are FTS5 and vector virtual tables, which an ORM does not model; faster CLI start | SQLAlchemy |
+| 3 | Numbered SQL migrations with `PRAGMA user_version` | Transactional, no dependency, ships in the wheel | Alembic: built around SQLAlchemy |
+| 4 | One database per project | Isolation by construction; simple backup and deletion | One shared database |
+| 5 | FTS5 `unicode61` plus prefix queries | Handles Cyrillic; prefixes soften Ukrainian inflection, for which FTS5 has no stemmer | `porter`: English only |
+| 6 | `sqlite-vec` for Phase 2 | 0.1.9 has Intel and ARM macOS wheels and loads here | Separate vector database |
+| 7 | Embeddings are an optional extra | Core must work without them | Mandatory model download |
+| 8 | `paraphrase-multilingual-MiniLM-L12-v2` through `fastembed` as the first model for Phase 2 | See the measurement below | `potion-multilingual-128M`: similar ranking, three times the memory |
+| 9 | Synchronous core | SQLite calls are short and local; async would add no concurrency | `aiosqlite` |
+
+## Platform findings
+
+- `onnxruntime` ships no Intel macOS wheel after 1.23.2; the resolver selects 1.23.2 here.
+- `torch` ships no Intel macOS wheel after 2.2.2, so `sentence-transformers` is ruled out.
+
+## Embedding smoke test
+
+Ten queries (six Ukrainian, four English) against six English documents, Intel i9-9880H,
+offline from cache. This is far too small to rank models; it only shows both are usable.
+Phase 2 repeats it on a real dataset.
+
+| Model | Dimensions | Top-1 | MRR | Median query | Load | Peak memory |
+|---|---|---|---|---|---|---|
+| paraphrase-multilingual-MiniLM-L12-v2 (ONNX) | 384 | 9/10 | 0.950 | 7.6 ms | 2.6 s | 745 MB |
+| potion-multilingual-128M (static) | 256 | 9/10 | 0.933 | 0.1 ms | 10.5 s | 2387 MB |
+
+## Agent integration findings
+
+- Claude Code and Codex both have `SessionStart`, `UserPromptSubmit`, `Stop`,
+  `PreCompact` and `SessionEnd` hooks, and accept plain stdout as context for the first two.
+- Skills live in `.claude/skills` (Claude Code) and `.agents/skills` (Codex).
+- Cursor documentation could not be read and Cursor is not installed on this machine.
+  Its adapter must be marked untested until that changes.
