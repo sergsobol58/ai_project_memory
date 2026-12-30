@@ -1,5 +1,6 @@
 import os
 import sqlite3
+import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from importlib.resources import files
@@ -7,7 +8,8 @@ from pathlib import Path
 
 from devbrain.domain.errors import StorageError
 
-_BUSY_TIMEOUT_SECONDS = 10
+_BUSY_TIMEOUT_SECONDS = 10.0
+_RETRY_SECONDS = 0.02
 
 
 def load_migrations() -> list[str]:
@@ -74,7 +76,7 @@ class Database:
             connection.execute("PRAGMA foreign_keys = ON")
             connection.execute("PRAGMA secure_delete = ON")
             if not self._ready:
-                connection.execute("PRAGMA journal_mode = WAL")
+                _enable_wal(connection)
                 self._migrate(connection)
                 self._ready = True
         except sqlite3.Error as error:
@@ -108,6 +110,20 @@ class Database:
     @staticmethod
     def _version(connection: sqlite3.Connection) -> int:
         return int(connection.execute("PRAGMA user_version").fetchone()[0])
+
+
+def _enable_wal(connection: sqlite3.Connection) -> None:
+    """Wait here ourselves: SQLite ignores its timeout when two processes switch a new file."""
+    deadline = time.monotonic() + _BUSY_TIMEOUT_SECONDS
+    while True:
+        try:
+            connection.execute("PRAGMA journal_mode = WAL")
+            return
+        except sqlite3.OperationalError as error:
+            busy = error.sqlite_errorcode & 0xFF == sqlite3.SQLITE_BUSY
+            if not busy or time.monotonic() >= deadline:
+                raise
+        time.sleep(_RETRY_SECONDS)
 
 
 def _statements(script: str) -> Iterator[str]:

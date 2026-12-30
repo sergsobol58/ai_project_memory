@@ -1,8 +1,10 @@
 import socket
 import sqlite3
 import stat
+import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -19,6 +21,7 @@ from devbrain.domain.errors import (
     VersionConflictError,
 )
 from devbrain.domain.memory import MemoryStatus, MemoryType, SourceType
+from devbrain.infrastructure.sqlite import database as database_module
 from devbrain.infrastructure.sqlite.database import Database, load_migrations
 
 USER = SourceType.USER_CONFIRMED
@@ -264,3 +267,32 @@ def test_core_work_needs_no_network(workspace: Workspace, monkeypatch: pytest.Mo
     workspace.review.after_change(memory)
     assert titles(workspace, "navigation") == ["Navigation"]
     assert workspace.context.build("navigation").memory_ids == (memory.id,)
+
+
+def test_a_new_database_waits_for_another_process(tmp_path: Path) -> None:
+    path = tmp_path / "memory.db"
+    other = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+    other.execute("BEGIN IMMEDIATE")
+    # Readers may still enter, and that is when SQLite gives up at once instead of waiting.
+    release = threading.Timer(0.3, other.execute, ["COMMIT"])
+    release.start()
+    try:
+        with Database(path, load_migrations()).read() as db:
+            assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    finally:
+        release.join()
+        other.close()
+
+
+def test_a_database_that_stays_locked_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(database_module, "_BUSY_TIMEOUT_SECONDS", 0.2)
+    path = tmp_path / "memory.db"
+    with closing(sqlite3.connect(path, isolation_level=None)) as other:
+        other.execute("BEGIN IMMEDIATE")
+        with (
+            pytest.raises(StorageError, match="locked"),
+            Database(path, load_migrations()).read(),
+        ):
+            pass
