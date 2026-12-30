@@ -103,7 +103,7 @@ def hook(ctx: typer.Context, event: HookEvent) -> None:
         payload = {} if sys.stdin.isatty() else json.loads(sys.stdin.read(_MAX_PAYLOAD) or "{}")
         directory = payload.get("cwd") if isinstance(payload, dict) else None
         opened = state.application.open(Path(directory) if directory else state.directory)
-        context = opened.context.overview()
+        context = opened.context.overview(opened.config.retrieval.session_start_tokens)
     except ProjectNotInitializedError:
         return
     except Exception as error:  # memory is optional: the session must start anyway

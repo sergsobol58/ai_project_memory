@@ -1,5 +1,6 @@
 """Real processes: the installed command, and MCP clients over stdio."""
 
+import asyncio
 import json
 import os
 import subprocess
@@ -147,3 +148,34 @@ def test_cli_connects_and_disconnects_an_agent(project: Path) -> None:
     cli(project, "integrations", "uninstall", "claude", "--yes")
     assert list(project.iterdir()) == []
     cli(project, "integrations", "install", "emacs", code=1)
+
+
+def test_worker_runs_once_and_stops_on_request(project: Path) -> None:
+    assert "check_files: 0 marked stale" in cli(project, "worker", "--once")
+    assert "done" in cli(project, "jobs")
+    process = subprocess.Popen(
+        [COMMAND, "-C", str(project), "worker"], stderr=subprocess.PIPE, text=True
+    )
+    try:
+        assert process.stderr is not None
+        assert "background" in process.stderr.readline()
+        process.terminate()
+        assert process.wait(timeout=10) == 0
+    finally:
+        process.kill()
+        process.communicate()
+
+
+async def test_server_does_background_work_when_enabled(project: Path) -> None:
+    (project / "README.md").write_text("## Constraints\niOS 16\n")
+    (project / ".devbrain").mkdir()
+    (project / ".devbrain" / "config.toml").write_text(
+        "[worker]\nenabled = true\n[memory]\nauto_extract = true\n"
+    )
+    async with Client(server(project)) as client:
+        for _ in range(50):
+            found = await call(client, "search_memory", query="iOS")
+            if found["results"]:
+                break
+            await asyncio.sleep(0.1)
+    assert found["results"][0]["content"] == "iOS 16"

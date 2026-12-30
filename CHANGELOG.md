@@ -7,3 +7,5 @@
 - Duplicate, conflict and outdated-knowledge review, relationships, rule-based extraction.
 - Project-level integrations for Claude Code, Codex and Cursor (untested), a session-start hook,
   session summaries and skills.
+- Settings files, a background worker, incremental document scans, and file checks that follow
+  renames and respect branches.

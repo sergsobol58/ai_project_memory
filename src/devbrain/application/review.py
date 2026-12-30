@@ -134,22 +134,28 @@ class ReviewService:
             memory = self._memories.get(memory_id)
             if memory.status is not MemoryStatus.ACTIVE:
                 continue
-            missing, changed = [], []
+            missing, moved, changed, present = [], [], [], []
             for path, known in hashes.items():
-                current = self._files.fingerprint(path)
-                if current is None:
+                actual = path if self._files.fingerprint(path) else self._files.moved_to(path)
+                if actual is None:
                     missing.append(path)
-                elif current != known:
-                    changed.append(path)
+                    continue
+                present.append(actual)
+                if actual != path:
+                    moved.append(f"{path} -> {actual}")
+                if self._files.fingerprint(actual) != known:
+                    changed.append(actual)
             if missing:
                 reason, mark = f"file is gone: {', '.join(missing)}", True
             elif changed:
-                lost = [s for s in memory.related_symbols if not self._files.mention(hashes, s)]
+                lost = [s for s in memory.related_symbols if not self._files.mention(present, s)]
                 reason = f"file changed: {', '.join(changed)}"
                 if lost:
                     reason += f"; symbol is gone: {', '.join(lost)}"
                 # If every named symbol survived, the change need not concern the memory.
                 mark = bool(lost) or not memory.related_symbols
+            elif moved:
+                reason, mark = f"file moved: {', '.join(moved)}", False
             else:
                 continue
             if mark:

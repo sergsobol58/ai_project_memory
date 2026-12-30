@@ -4,8 +4,8 @@ Persistent project memory for AI coding agents. Decisions, constraints, known er
 rejected solutions stay on your machine and are shared by every MCP-compatible agent.
 
 No cloud, no LLM and no network are needed. **Status:** core memory, semantic
-search and review work. Agents connect per project. Background
-jobs, backup and import/export are not implemented yet; see [TASKS.md](TASKS.md).
+search and review work. Agents connect per project, and a
+background worker is optional. Backup and import/export are not implemented yet; see [TASKS.md](TASKS.md).
 
 ## Quick start
 
@@ -59,6 +59,9 @@ see [Integrations](docs/integrations.md).
 | `conflicts`, `duplicates`, `stale --check` | Find knowledge that needs review |
 | `supersede`, `link` | Replace a memory, or relate two |
 | `extract` | Preview or save candidates from documents |
+| `scan` | Save candidates from changed project documents |
+| `worker`, `jobs` | Background upkeep, off by default; `--once` suits cron |
+| `config` | Show the settings in effect |
 | `index` | Prepare semantic search |
 | `archive`, `delete` | Hide; `delete --permanent` erases |
 | `integrations`, `hook` | Connect agents; `hook` is what they call |
@@ -77,8 +80,9 @@ Exit codes: 1 error, 2 usage, 3 not initialized, 4 not found, 5 version conflict
 - Without the optional model, search does not match synonyms or cross languages.
 - Conflict detection only sees explicit wording such as "use X" against "avoid X".
 - `stale --check` compares with the current checkout, so run it on your main branch.
+  The background worker does that by itself.
 - Token counts are deliberately high estimates.
 
 [Architecture](docs/architecture.md) · [Decisions](docs/technical-decisions.md) ·
 [MCP tools](docs/mcp-tools.md) · [Retrieval](docs/retrieval-strategy.md) ·
-[Integrations](docs/integrations.md) · [Risks](docs/risks.md)
+[Integrations](docs/integrations.md) · [Configuration](docs/configuration.md) · [Risks](docs/risks.md)

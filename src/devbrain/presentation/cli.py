@@ -21,6 +21,7 @@ from devbrain.domain.memory import (
     SourceType,
 )
 from devbrain.presentation.cli_agents import hook, integrations_app
+from devbrain.presentation.cli_worker import background_worker, config, jobs, scan, worker
 from devbrain.presentation.state import State
 from devbrain.presentation.views import (
     context_view,
@@ -37,7 +38,8 @@ app = typer.Typer(
     pretty_exceptions_enable=False,
 )
 app.add_typer(integrations_app, name="integrations")
-app.command()(hook)
+for command in (hook, scan, worker, jobs, config):
+    app.command()(command)
 
 _TITLE_LENGTH = 80
 
@@ -124,7 +126,8 @@ def serve(
     from devbrain.presentation.mcp import create_server  # slow to import, needed only here
 
     state: State = ctx.obj
-    create_server(state.open, advanced=advanced).run()
+    with background_worker(state):
+        create_server(state.open, advanced=advanced).run()
 
 
 @app.command()

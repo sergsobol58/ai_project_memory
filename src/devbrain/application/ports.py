@@ -91,6 +91,25 @@ class ProjectFiles(Protocol):
 
     def mention(self, paths: Collection[str], text: str) -> bool: ...
 
+    def moved_to(self, path: str) -> str | None:
+        """Where a missing file went, if the project's history tells."""
+
+
+class ProjectDocuments(Protocol):
+    def find(self, patterns: Sequence[str]) -> Sequence[str]: ...
+
+    def fingerprint(self, path: str) -> str | None: ...
+
+    def read(self, path: str) -> str | None: ...
+
+
+class DocumentIndex(Protocol):
+    """Which version of each document was already read."""
+
+    def all(self) -> Mapping[str, str]: ...
+
+    def store(self, path: str, content_hash: str) -> None: ...
+
 
 class EmbeddingProvider(Protocol):
     @property

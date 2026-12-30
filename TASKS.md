@@ -21,7 +21,7 @@
 - [x] Local embeddings behind an optional extra, explicit download
 - [x] Vector search, rank fusion, keyword fallback
 - [x] Quality and latency measurements
-- [ ] Configuration file for weights and limits
+- [x] Configuration file for weights and limits
 
 ## Phase 3 - Intelligent memory
 - [x] Duplicate and contradiction detection by rules
@@ -39,4 +39,11 @@
 - [ ] Cursor: check its documentation and try it
 
 ## Phase 5 - Automation
+- [x] Persistent job queue with retries, leases and clean shutdown
+- [x] Worker: on its own, once for cron, or beside the MCP server
+- [x] Incremental scan of changed documents, `.devbrainignore`
+- [x] Git-aware file checks: branches and renames
+- [x] Optional automatic extraction into candidates
+- [ ] Automatic session summaries: need a model that reads transcripts; the skill covers this now
+
 ## Phase 6 - Production readiness

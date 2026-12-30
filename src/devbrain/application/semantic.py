@@ -1,6 +1,6 @@
 """Search by meaning, using locally computed vectors."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from devbrain.application.ports import EmbeddingProvider, MemoryFilter, TextMatch, VectorIndex
 from devbrain.domain.errors import EmbeddingsUnavailableError
@@ -24,14 +24,15 @@ class SemanticSearch:
     def available(self) -> bool:
         return self._provider.available()
 
-    def index_all(self) -> int:
+    def index_all(self, cancelled: Callable[[], bool] = lambda: False) -> int:
+        """Embed everything that lacks a vector; a cancelled run is simply continued later."""
         if not self.available():
             raise EmbeddingsUnavailableError(
                 "the embedding model is not installed; install DevBrain with its `embeddings` "
                 "extra, then run `devbrain index --download`"
             )
         total = 0
-        while count := self._index_batch():
+        while not cancelled() and (count := self._index_batch()):
             total += count
         return total
 

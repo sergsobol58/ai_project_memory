@@ -1,11 +1,15 @@
 import os
+import re
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 from devbrain.domain.errors import ValidationError
 from devbrain.domain.project import ProjectLocation
 
 _TIMEOUT_SECONDS = 5
+_RENAME_COMMITS = 500
+_RENAME = re.compile(r"R\d{3}")
 
 
 class GitProjectLocator:
@@ -26,6 +30,46 @@ class GitProjectLocator:
             branch=_git(directory, "symbolic-ref", "--short", "-q", "HEAD"),
             commit=_git(directory, "rev-parse", "--verify", "-q", "HEAD"),
         )
+
+
+def list_files(root: Path, patterns: Sequence[str], ignored: Sequence[str]) -> list[str] | None:
+    """Files Git does not ignore, tracked or new; None outside a repository."""
+    output = _git(
+        root,
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "--",
+        *(f":(glob){pattern}" for pattern in patterns),
+        *(f":(exclude,glob){pattern}" for pattern in ignored),
+    )
+    return None if output is None else sorted({path for path in output.split("\0") if path})
+
+
+def renames(root: Path) -> list[tuple[str, str]]:
+    """Renames in recent history, oldest first."""
+    try:
+        output = _git(
+            root,
+            "log",
+            f"--max-count={_RENAME_COMMITS}",
+            "--diff-filter=R",
+            "--find-renames",
+            "--name-status",
+            "--format=",
+            "-z",
+        )
+    except ValidationError:  # too slow in a huge repository: treat the history as unknown
+        return []
+    parts = [part.strip("\n") for part in (output or "").split("\0")]
+    found = [
+        (parts[position + 1], parts[position + 2])
+        for position, part in enumerate(parts[:-2])
+        if _RENAME.fullmatch(part)
+    ]
+    return found[::-1]
 
 
 def _git(directory: Path, *args: str) -> str | None:

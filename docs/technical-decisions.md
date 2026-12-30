@@ -14,7 +14,10 @@ Facts below were checked on 2026-12-30 on macOS 26 (Intel x86_64), Python 3.12.1
 | 8 | `paraphrase-multilingual-MiniLM-L12-v2` through `fastembed` as the first model for Phase 2 | See the measurement below | `potion-multilingual-128M`: similar ranking, three times the memory |
 | 9 | Integrations edit project files only and keep a record for undoing | Global settings affect every project | `claude mcp add --scope user` |
 | 10 | Only a session-start hook | It is the one event where context helps without a model or reading transcripts | Hooks on every prompt or tool: cost tokens and time |
-| 11 | Synchronous core | SQLite calls are short and local; async would add no concurrency | `aiosqlite` |
+| 11 | Job queue in the project database, one open job per kind, 15-minute leases | Survives crashes; several agents can run workers without doing work twice | Message broker, system service |
+| 12 | The worker runs one job at a time | Jobs compete for one database and one CPU | A concurrency setting |
+| 13 | File checks and document scans run only on listed branches | An unfinished branch would mark shared knowledge as outdated | Checking every checkout |
+| 14 | Synchronous core | SQLite calls are short and local; async would add no concurrency | `aiosqlite` |
 
 ## Platform findings
 
