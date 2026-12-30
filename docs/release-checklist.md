@@ -10,4 +10,3 @@ Publishing needs the owner's decision each time; nothing in CI publishes.
 - [ ] A real session with each supported agent; results are in [Integrations](integrations.md)
 - [ ] `pip-audit` is clean, and ignored advisories in [Security](security.md) are still justified
 - [ ] Version in `pyproject.toml`, `CHANGELOG.md` section with a date, matching tag
-- [ ] A license is chosen (the repository has none yet)

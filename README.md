@@ -93,3 +93,5 @@ Exit codes: 1 error, 2 usage, 3 not initialized, 4 not found, 5 version conflict
 [CLI](docs/cli.md) · [Database](docs/database.md) · [Security](docs/security.md) ·
 [Evaluation](docs/evaluation.md) · [Examples](docs/examples.md) ·
 [Troubleshooting](docs/troubleshooting.md) · [Risks](docs/risks.md) · [Contributing](CONTRIBUTING.md)
+
+MIT, see [LICENSE](LICENSE).

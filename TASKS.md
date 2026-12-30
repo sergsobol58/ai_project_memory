@@ -54,4 +54,5 @@
 - [ ] CI: written; first run on GitHub is still to be checked
 - [x] Guides, examples, CLI reference, release checklist
 - [ ] Retention policies
-- [ ] A license and a first release: the owner decides
+- [x] MIT license
+- [ ] A first release: the owner decides
