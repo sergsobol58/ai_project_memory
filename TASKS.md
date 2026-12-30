@@ -72,3 +72,5 @@ Open:
 - [ ] Settings for embeddings, privacy and hooks; today they are fixed or commands
 - [ ] HTTP transport
 - [ ] `poetry.lock`, `yarn.lock` and `pnpm-lock.yaml`
+- [ ] Reviewing candidates is laborious: `verify` takes one full ID, and no command walks through
+  the unconfirmed memories one by one
