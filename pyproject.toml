@@ -1,0 +1,65 @@
+[project]
+name = "devbrain"
+version = "0.1.0"
+description = "Local-first persistent project memory for AI coding agents"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = ["mcp>=2.4,<3", "typer>=0.34", "rich>=15"]
+
+[project.optional-dependencies]
+# No onnxruntime wheel exists for Intel macOS on Python 3.14+; keyword search still works there.
+embeddings = [
+    "fastembed>=0.10; sys_platform != 'darwin' or platform_machine != 'x86_64' or python_version < '3.14'",
+    "sqlite-vec>=0.1.9",
+]
+
+[project.scripts]
+devbrain = "devbrain.main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/devbrain"]
+
+[dependency-groups]
+dev = [
+    "fastembed>=0.10; sys_platform != 'darwin' or platform_machine != 'x86_64' or python_version < '3.14'",
+    "sqlite-vec>=0.1.9",
+    "pytest>=9", "pytest-asyncio>=1.5", "pytest-cov", "pytest-xdist", "ruff>=0.17", "mypy>=2.5"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "S"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+
+[tool.uv]
+# onnxruntime dropped Intel macOS after 1.23.2; make the lock file keep a usable version.
+required-environments = [
+    "sys_platform == 'darwin' and platform_machine == 'x86_64' and python_version < '3.14'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = "sqlite_vec"
+ignore_missing_imports = true

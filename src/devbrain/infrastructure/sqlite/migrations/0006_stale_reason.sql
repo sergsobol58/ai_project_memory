@@ -1,0 +1,1 @@
+ALTER TABLE memories ADD COLUMN stale_reason TEXT NOT NULL DEFAULT '';
